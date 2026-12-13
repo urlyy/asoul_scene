@@ -3,7 +3,7 @@ const flightKeys = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyZ',
 ])
 
-export function bindControls(canvas, viewer, scene, toggleFullscreen) {
+export function bindControls(canvas, viewer, scene, toggleFullscreen, signal) {
   const keys = new Set()
   const held = code => +keys.has(code)
   let dragging = null
@@ -11,8 +11,8 @@ export function bindControls(canvas, viewer, scene, toggleFullscreen) {
     keys.clear()
     dragging = null
   }
-  window.addEventListener('blur', stop)
-  document.addEventListener('visibilitychange', stop)
+  window.addEventListener('blur', stop, { signal })
+  document.addEventListener('visibilitychange', stop, { signal })
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
     const key = event.code
@@ -27,29 +27,30 @@ export function bindControls(canvas, viewer, scene, toggleFullscreen) {
         viewer.reset()
       }
     }
-  })
+  }, { signal })
   window.addEventListener('keyup', event => keys.delete(event.code))
 
   canvas.addEventListener('wheel', event => {
     event.preventDefault()
     const pixels = event.deltaY * (event.deltaMode ? 16 : 1)
     viewer.zoom(Math.max(-.3, Math.min(.3, -pixels * .001)))
-  }, { passive: false })
+  }, { passive: false, signal })
   canvas.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return
     canvas.setPointerCapture(e.pointerId)
     dragging = { x: e.clientX, y: e.clientY }
-  })
+  }, { signal })
   canvas.addEventListener('pointermove', e => {
     if (!dragging || e.pointerType !== 'mouse') return
     const scale = held('KeyZ') ? .16 : 1
     viewer.drag((e.clientX - dragging.x) * scale, (e.clientY - dragging.y) * scale)
     dragging = { x: e.clientX, y: e.clientY }
-  })
-  canvas.addEventListener('lostpointercapture', () => { dragging = null })
+  }, { signal })
+  canvas.addEventListener('lostpointercapture', () => { dragging = null }, { signal })
 
   let last = performance.now()
   function frame(now) {
+    if (signal?.aborted) return
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000))
     last = now
     const rate = held('KeyZ') ? .16 : held('ShiftLeft') || held('ShiftRight') ? 3 : 1

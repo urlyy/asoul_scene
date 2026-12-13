@@ -29,10 +29,13 @@ async function download(part, signal, progress) {
   }
 }
 
-export async function loadModel(scene, onProgress) {
+export async function loadModel(scene, onProgress, signal) {
   const total = scene.parts.reduce((sum, p) => sum + p.size, 0)
   let received = 0, next = 0
   const controller = new AbortController()
+  const abort = () => controller.abort()
+  signal?.throwIfAborted()
+  signal?.addEventListener('abort', abort, { once: true })
   const progress = delta => onProgress((received += delta) / total)
   const source = new ReadableStream({
     async pull(stream) {
@@ -44,7 +47,7 @@ export async function loadModel(scene, onProgress) {
     },
   })
   try {
-    const reader = source.pipeThrough(new DecompressionStream('gzip')).getReader()
+    const reader = source.pipeThrough(new DecompressionStream('gzip'), { signal }).getReader()
     const glb = new Uint8Array(scene.size)
     let offset = 0
     while (true) {
@@ -56,6 +59,7 @@ export async function loadModel(scene, onProgress) {
     if (offset !== scene.size) throw new Error('模型长度不符')
     return glb.buffer
   } finally {
+    signal?.removeEventListener('abort', abort)
     controller.abort()
   }
 }

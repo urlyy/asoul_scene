@@ -20,7 +20,7 @@ function lighting(world, preset) {
   world.add(sky, key)
 }
 
-export async function createViewer(canvas, scene, buffer, { calibration = false } = {}) {
+export async function createViewer(canvas, scene, buffer, { calibration = false, signal } = {}) {
   // Keep the depth precision needed for thin decals and the surfaces they
   // sit on, even in scenes that extend hundreds of metres into the distance.
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, logarithmicDepthBuffer: true })
@@ -28,9 +28,11 @@ export async function createViewer(canvas, scene, buffer, { calibration = false 
   world.background = new Color(scene.background ?? '#54608a')
   lighting(world, scene.lighting)
   const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '')
+  signal?.throwIfAborted()
   world.add(model.scene)
   if (model.scene.userData.relight) (await import('./relight.js')).relight(model.scene, renderer)
   const bloom = await applyLighting(model, scene)
+  signal?.throwIfAborted()
   if (scene.code === '2') (await import('./street.js')).setupStreet(model)
   if (scene.code === '12') (await import('./lounge.js')).setupLounge(model)
   if (scene.code === '13') (await import('./camp.js')).setupCamp(model)
@@ -51,6 +53,7 @@ export async function createViewer(canvas, scene, buffer, { calibration = false 
   }
   const shore = scene.code === '5' && (await import('./shore.js')).setupShore(model)
   if (!calibration) await applyIrradiance(model.scene, scene.code)
+  signal?.throwIfAborted()
   stabilizeEdges(model, scene.code)
   if (scene.code === '6') (await import('./globes.js')).setupGlobes(model.scene, world, renderer, scene.far)
   const initial = scene.camera
@@ -135,9 +138,20 @@ export async function createViewer(canvas, scene, buffer, { calibration = false 
 
   resize()
   reset()
-  window.addEventListener('resize', resize)
-  canvas.addEventListener('webglcontextrestored', resize)
-  await renderer.compileAsync(world, camera)
+  signal?.throwIfAborted()
+  try {
+    await renderer.compileAsync(world, camera)
+  } finally {
+    if (signal?.aborted) dispose()
+  }
+  function dispose() {
+    renderer.dispose()
+    renderer.forceContextLoss()
+  }
+  signal?.throwIfAborted()
+  signal?.addEventListener('abort', dispose, { once: true })
+  window.addEventListener('resize', resize, { signal })
+  canvas.addEventListener('webglcontextrestored', resize, { signal })
   render()
   return { render, reset, zoom, drag, rotate, move }
 }

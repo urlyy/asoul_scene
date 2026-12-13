@@ -75,10 +75,25 @@ async function toggleFullscreen() {
   }
 }
 
+const session = new AbortController()
+const { signal } = session
+
+function returnToAlbum(event) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  history.replaceState(null, '', '/')
+  session.abort()
+  document.body.classList.remove('clean')
+  for (const element of document.querySelectorAll('#back, #viewport, #ui, #notice')) element.hidden = true
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  showAlbum()
+}
+
 async function start() {
   if (mobile) return message('请使用电脑访问', '场景漫游需要键盘和鼠标。')
   if (sceneId === null) return showAlbum()
   $('#back').prepend(createElement(ArrowLeft))
+  $('#back').addEventListener('click', returnToAlbum, { signal })
   $('#back').hidden = false
   if (!scene) return message('没有找到这个场景', '请返回首页选择场景。')
   const title = '场景 ' + scene.code
@@ -93,16 +108,19 @@ async function start() {
   $('#drag').append(createElement(MouseLeft))
   $('#wheel').append(createElement(Mouse))
   syncFullscreen()
-  document.addEventListener('fullscreenchange', syncFullscreen)
+  document.addEventListener('fullscreenchange', syncFullscreen, { signal })
 
   const progress = ratio => {
+    if (signal.aborted) return
     $('.progress i').style.width = Math.round(90 * ratio) + '%'
     $('#loading p').textContent = ratio === 1 ? '正在准备画面…' : '正在加载场景　' + Math.floor(100 * ratio) + '%'
   }
   progress(0)
-  const [{ createViewer }, buffer] = await Promise.all([import('./viewer.js'), loadModel(scene, progress)])
-  const viewer = await createViewer(canvas, scene, buffer)
-  bindControls(canvas, viewer, scene, toggleFullscreen)
+  const [{ createViewer }, buffer] = await Promise.all([import('./viewer.js'), loadModel(scene, progress, signal)])
+  if (signal.aborted) return
+  const viewer = await createViewer(canvas, scene, buffer, { signal })
+  if (signal.aborted) return
+  bindControls(canvas, viewer, scene, toggleFullscreen, signal)
   $('.progress i').style.width = '100%'
   $('#ui').hidden = false
   loading.classList.add('ready')
@@ -110,6 +128,7 @@ async function start() {
 }
 
 start().catch(error => {
+  if (signal.aborted) return
   console.error(error)
   const hint = /webgl/i.test(error.message) ? '请开启浏览器硬件加速，并确认显卡支持WebGL 2。' : '请检查网络连接，然后重试。'
   message('场景加载失败', hint)
