@@ -20,7 +20,7 @@ async function album(page) {
   await page.locator('#loading').waitFor({ state: 'detached' })
   await page.waitForLoadState('load')
   await frames(page)
-  assert(!new URL(page.url()).searchParams.has('scene'), '未返回相册首页')
+  assert(!new URL(page.url()).searchParams.has('scene'), '未返回首页')
   return page.locator('a.photo').evaluateAll(cards => cards.map(a => a.href))
 }
 

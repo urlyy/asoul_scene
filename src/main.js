@@ -80,7 +80,7 @@ async function start() {
   if (sceneId === null) return showAlbum()
   $('#back').prepend(createElement(ArrowLeft))
   $('#back').hidden = false
-  if (!scene) return message('没有找到这个场景', '请返回相册选择场景。')
+  if (!scene) return message('没有找到这个场景', '请返回首页选择场景。')
   const title = '场景 ' + scene.code
   document.title = title + ' · ' + site.name
   $('#sceneName').textContent = $('#loading h2').textContent = title
