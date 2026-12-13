@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101017">
+    <meta name="description" content="浏览并下载 A-SOUL 场景截图，或进入三维场景自由取景。">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/src/style.css">
+    <title>枝江场景集</title>
+  </head>
+  <body>
+    <main>
+      <section id="album" hidden>
+        <header class="masthead">
+          <strong id="siteName"></strong>
+          <a id="github" aria-label="GitHub" title="GitHub" target="_blank" rel="noopener noreferrer">
+            <img src="/src/github.svg" width="26" height="26" alt="">
+          </a>
+        </header>
+        <div class="intro">
+          <h1>自由截取背景图</h1>
+          <p>用录播片段作为素材，通过AI生成。仅供非商用、免费使用</p>
+          <p>上一次更新: <time datetime="2026-12-13">2026年12月13日</time></p>
+          <p class="disclaimer">因为完全由AI生成，可能与枝江原模型存在细节差异，请留意检查</p>
+        </div>
+        <section id="gallery" aria-labelledby="galleryTitle">
+          <div class="section-head">
+            <h2 id="galleryTitle">截图图库</h2>
+            <div class="strip-controls">
+              <button id="stripPrev" class="round" type="button" aria-label="向左浏览截图" aria-controls="stills"></button>
+              <button id="stripNext" class="round" type="button" aria-label="向右浏览截图" aria-controls="stills"></button>
+            </div>
+          </div>
+          <div id="stills" role="group" aria-label="截图缩略图" tabindex="-1"></div>
+          <dialog id="lightbox" aria-labelledby="stillName">
+            <header>
+              <div class="still-label" aria-live="polite" aria-atomic="true">
+                <h2 id="stillName"></h2>
+                <span id="stillCount"></span>
+              </div>
+              <div class="still-actions">
+                <a id="download" download>下载原图</a>
+                <button id="closeStill" class="round" type="button" autofocus aria-label="关闭大图" title="关闭大图 (Esc)"></button>
+              </div>
+            </header>
+            <div class="still-stage">
+              <button id="prevStill" class="round" type="button" aria-label="上一张" aria-keyshortcuts="ArrowLeft" title="上一张 (←)"></button>
+              <div id="stillFrame"></div>
+              <p id="stillStatus" role="status"></p>
+              <button id="nextStill" class="round" type="button" aria-label="下一张" aria-keyshortcuts="ArrowRight" title="下一张 (→)"></button>
+            </div>
+            <p class="still-hints"><kbd>←</kbd><kbd>→</kbd> 切换截图 <kbd>Esc</kbd> 关闭</p>
+          </dialog>
+        </section>
+        <section aria-labelledby="scenesTitle">
+          <h2 id="scenesTitle">三维场景</h2>
+          <nav id="photos" aria-label="场景相册"></nav>
+        </section>
+        <footer class="album-footer">
+          <nav aria-label="友情链接">
+            <span>友情链接:</span>
+            <a target="_blank" rel="noopener" title="A-SOUL导航" href="https://nav.asoul.us.kg">A-SOUL导航</a>
+            <a target="_blank" rel="noopener" title="枝江日程表" href="https://asoul.love">枝江日程表</a>
+            <a target="_blank" rel="noopener" title="枝江数据可视化平台" href="http://zhijiang.fan">枝江数据可视化平台</a>
+            <a target="_blank" rel="noopener" title="A-SOUL动态查询站" href="https://len5010.top/fanart">A-SOUL动态查询站</a>
+            <a target="_blank" rel="noopener" title="枝江四视图集" href="https://asoul-gallery.pages.dev">枝江四视图集</a>
+          </nav>
+          <p>意见或建议，欢迎私信我的bilibili账号(UID:<a target="_blank" rel="noopener" href="https://space.bilibili.com/36733462">36733462</a>)</p>
+          <p>本站及站内所有资源均可免费使用，无需标注来源或@作者，欢迎随意取用</p>
+        </footer>
+        <template id="photo">
+          <a class="photo">
+            <img width="1600" height="900" alt="" draggable="false">
+            <div class="caption">
+              <strong></strong>
+              <span>进入场景</span>
+            </div>
+          </a>
+        </template>
+      </section>
+      <a id="back" href="/" class="glass" hidden>返回相册</a>
+      <canvas id="viewport" hidden aria-label="三维场景，按住鼠标左键拖动环视，WASD 移动，Q 上升，E 下降"></canvas>
+      <div id="ui" hidden>
+        <header>
+          <h1 id="sceneName"></h1>
+          <div class="shortcuts glass">
+            <span><i id="eye"></i>隐藏界面<kbd>H</kbd></span>
+            <b></b>
+            <span><i id="expand"></i><em id="fullLabel">全屏</em><kbd>F</kbd></span>
+          </div>
+        </header>
+        <footer class="glass">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移动</span>
+          <span><kbd>Q</kbd>上升</span>
+          <span><kbd>E</kbd>下降</span>
+          <span><i id="drag"></i>拖动环视</span>
+          <span><i id="wheel"></i>滚轮变焦</span>
+          <b></b>
+          <span><kbd>Shift</kbd>加速</span>
+          <span><kbd>Z</kbd>微调</span>
+          <span><kbd>R</kbd>复位</span>
+        </footer>
+      </div>
+      <section id="loading" role="status">
+        <div class="load-box">
+          <h2></h2>
+          <div class="progress"><i></i></div>
+          <p>正在准备场景…</p>
+          <a id="retry" hidden>重新加载</a>
+        </div>
+      </section>
+      <p id="notice" role="status" hidden></p>
+      <noscript>请开启 JavaScript，在电脑浏览器中查看场景。</noscript>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

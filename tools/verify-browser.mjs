@@ -1,0 +1,291 @@
+// npm run test:browser [-- http://127.0.0.1:4173/]
+import assert from 'node:assert/strict'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { preview } from 'vite'
+import { launchBrowser } from './browser.mjs'
+
+const out = fileURLToPath(new URL('../.work/checks/', import.meta.url))
+const viewport = { width: 1280, height: 720 }
+const model = /\/(?:parts|models)\/|\.(?:bin|glb|gltf|blend|ktx2|f32)$|\/(?:viewer|three(?:\.module)?)(?:-[\w-]+)?\.js$/i
+await mkdir(out, { recursive: true })
+
+const frames = page => page.evaluate(() => new Promise(resolve =>
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+
+async function album(page) {
+  await page.locator('#album').waitFor({ state: 'visible' })
+  await page.locator('a.photo').first().waitFor({ state: 'visible' })
+  await page.locator('#loading').waitFor({ state: 'detached' })
+  await page.waitForLoadState('load')
+  await frames(page)
+  assert(!new URL(page.url()).searchParams.has('scene'), '未返回相册首页')
+  return page.locator('a.photo').evaluateAll(cards => cards.map(a => a.href))
+}
+
+async function gallery(page, result, codes) {
+  await album(page)
+  const buttons = page.locator('#stills button.still')
+  const box = page.locator('#lightbox')
+  assert.deepEqual(await buttons.allTextContents(), codes, '图库和三维场景的编号或顺序不同')
+  assert(codes.length >= 2, '截图不足，无法验证切换')
+  result.count = codes.length
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  if (await page.isEnabled('#stripNext')) {
+    await page.click('#stripNext')
+    await page.waitForFunction(() => document.querySelector('#stills').scrollLeft > 0)
+    await page.click('#stripPrev')
+    await page.waitForFunction(() => document.querySelector('#stills').scrollLeft < 1)
+  }
+
+  const responses = new Map()
+  page.on('response', response => {
+    if (response.request().resourceType() === 'image') responses.set(response.url(), response)
+  })
+  async function original(index) {
+    await box.waitFor({ state: 'visible' })
+    const image = box.locator('#stillFrame img:visible')
+    await image.waitFor()
+    const { url, width, height } = await image.evaluate(async img => {
+      await img.decode()
+      return { url: img.currentSrc, width: img.naturalWidth, height: img.naturalHeight }
+    })
+    assert.equal(await box.locator('#stillName').textContent(), '场景 ' + codes[index])
+    assert.deepEqual([width, height], [2560, 1440], '原图分辨率错误')
+    assert.equal(await box.locator('#download').evaluate(link => link.href), url)
+    return url
+  }
+  await buttons.first().click()
+  const first = await original(0)
+  for (const selector of ['#stillFrame img', '#stillName', '.still-hints']) {
+    await box.locator(selector).click()
+    assert(await box.isVisible(), '点击图片或说明文字时误关了大图')
+  }
+  await page.keyboard.press('ArrowRight')
+  const second = await original(1)
+  assert.notEqual(second, first, '切换后仍在显示同一张图')
+  const response = responses.get(second)
+  assert(response?.ok(), '原图请求失败')
+  assert.match(response.headers()['content-type'], /^image\/jpeg\b/i)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
+  assert.equal(await download.failure(), null)
+  assert.equal(download.url(), second)
+  assert.equal(download.suggestedFilename(), codes[1] + '.jpg')
+  const bytes = await readFile(await download.path())
+  assert(bytes.equals(await response.body()), '下载内容与已显示的原图不一致')
+  result.download = { name: download.suggestedFilename(), bytes: bytes.length, width: 2560, height: 1440 }
+
+  await page.click('#prevStill')
+  assert.equal(await original(0), first)
+  await page.keyboard.press('ArrowLeft')
+  await original(codes.length - 1)
+  await page.click('#nextStill')
+  assert.equal(await original(0), first)
+  await page.keyboard.press('Escape')
+  await box.waitFor({ state: 'hidden' })
+  assert(await buttons.first().evaluate(el => el === document.activeElement), '关闭后焦点未回到缩略图')
+  await buttons.nth(1).click()
+  assert.equal(await original(1), second)
+  await page.click('#closeStill')
+  await box.waitFor({ state: 'hidden' })
+  // Exercise both orientations of the black margins inside the image frame.
+  for (const width of [1680, 960]) {
+    await page.setViewportSize({ width, height: viewport.height })
+    await buttons.first().click()
+    await original(0)
+    const frame = await box.locator('#stillFrame').boundingBox()
+    const side = frame.width / frame.height > 16 / 9
+    const x = frame.x + (side ? 10 : frame.width / 2)
+    const y = frame.y + (side ? frame.height / 2 : 10)
+    await page.mouse.click(x, y)
+    assert(await box.isHidden(), '点击图片四周的黑边未关闭大图')
+    assert(await buttons.first().evaluate(el => el === document.activeElement), '点击黑边后焦点未回到缩略图')
+  }
+  await buttons.first().click()
+  await original(0)
+  await page.mouse.move(10, 100)
+  await page.mouse.down()
+  await page.mouse.move(10, 140)
+  await page.mouse.up()
+  assert(await box.isVisible(), '拖动时误关了大图')
+  await page.mouse.click(10, 140)
+  assert(await box.isHidden(), '点击大图外侧的空白未关闭')
+  await album(page)
+  assert.equal(report.albumModelRequests.length, 0, '浏览截图时加载了三维资源')
+}
+
+async function snapshot(page, filename) {
+  await frames(page)
+  await page.waitForSelector('canvas[data-resolved]', { timeout: 30000 })
+  const image = await page.screenshot({ type: 'jpeg', quality: 93 })
+  if (filename) await writeFile(join(out, filename), image)
+  // Compare downsampled RGB, allowing minor GPU rasterization noise on reset.
+  return page.evaluate(async data => {
+    const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0))
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+    const ctx = new OffscreenCanvas(160, 90).getContext('2d')
+    ctx.drawImage(image, 0, 0, 160, 90)
+    image.close()
+    const rgba = ctx.getImageData(0, 0, 160, 90).data
+    return Array.from(rgba.filter((_, i) => i % 4 !== 3))
+  }, image.toString('base64'))
+}
+
+function difference(a, b) {
+  return +(a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length).toFixed(4)
+}
+
+async function explore(page, result, initial) {
+  // Match controls.js's capped frame delta so slow software rendering still
+  // moves the camera far enough to reveal previously occluded surfaces.
+  for (const [key, duration] of [['d', 1500], ['w', 1400]]) {
+    await page.keyboard.down(key)
+    await page.evaluate(ms => new Promise(resolve => {
+      let previous = performance.now()
+      function step(now) {
+        ms -= Math.min(100, Math.max(0, now - previous))
+        previous = now
+        if (ms > 0) requestAnimationFrame(step)
+        else resolve()
+      }
+      requestAnimationFrame(step)
+    }), duration)
+    await page.keyboard.up(key)
+  }
+  const path = new URL('../models/' + result.code + '.json', import.meta.url)
+  const { camera } = JSON.parse(await readFile(path, 'utf8'))
+  const dy = Math.round(16 * viewport.height / camera.fov)
+  await page.mouse.move(640, 360)
+  await page.mouse.down()
+  await page.mouse.move(640, 360 - dy, { steps: 4 })
+  await page.mouse.up()
+  const view = await snapshot(page, result.code + '-explore.jpg')
+  await page.keyboard.press('r')
+  result.explore = difference(initial, view)
+  result.exploreReset = difference(initial, await snapshot(page))
+  assert(result.explore > .1, '侧移、前进和仰拍没有改变画面')
+  assert(result.exploreReset < .5, '仰拍后未恢复初始机位')
+}
+
+async function controls(page, result) {
+  const ui = page.locator('#ui'), back = page.locator('a#back')
+  await page.waitForSelector('#ui:visible, #retry:visible', { timeout: 120000 })
+  if (await page.isVisible('#retry')) throw new Error(await page.locator('#loading').innerText())
+  await page.locator('#loading').waitFor({ state: 'detached' })
+  const canvas = page.locator('canvas#viewport')
+  await Promise.all([ui, back, canvas].map(el => el.waitFor({ state: 'visible' })))
+  const webgl = () => canvas.evaluate(el => {
+    const gl = el.getContext('webgl2')
+    return !!gl && !gl.isContextLost() && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0
+  })
+  assert(await webgl(), 'WebGL 2 上下文不可用')
+  await page.keyboard.press('h')
+  assert(await ui.isHidden() && await back.isHidden(), 'H 未隐藏全部界面')
+  const initial = await snapshot(page, result.code + '-initial.jpg')
+  if (['2', '13'].includes(result.code)) await explore(page, result, initial)
+  await page.mouse.move(640, 360)
+  await page.mouse.down()
+  await page.mouse.move(475, 416, { steps: 3 })
+  await page.mouse.up()
+  const dragged = await snapshot(page)
+  await page.keyboard.down('w')
+  await page.waitForTimeout(360)
+  await frames(page)
+  await page.keyboard.up('w')
+  const moved = await snapshot(page, result.code + '-moved.jpg')
+  await page.keyboard.press('r')
+  const reset = await snapshot(page)
+  result.drag = difference(initial, dragged)
+  result.move = difference(dragged, moved)
+  result.reset = difference(initial, reset)
+  assert(await webgl(), '移动后 WebGL 2 上下文丢失')
+  await page.keyboard.press('h')
+  assert(await ui.isVisible() && await back.isVisible(), 'H 未恢复界面')
+  await back.click()
+  const returned = await album(page)
+  assert(returned.includes(result.url), '相册中找不到刚刚访问的场景')
+  assert(result.drag > .1, '拖动没有改变画面')
+  assert(result.move > .1, '前进没有改变画面')
+  assert(result.reset < .5, '复位后画面与初始机位不符')
+}
+
+const browser = await launchBrowser()
+const report = { albumModelRequests: [], scenes: [] }
+async function check(result, run) {
+  const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+  page.setDefaultTimeout(15000)
+  const start = Date.now()
+  let inAlbum = false
+  result.errors = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (request.resourceType() === 'document') inAlbum = !url.searchParams.has('scene')
+    if (inAlbum && model.test(url.pathname)) {
+      report.albumModelRequests.push(url.href)
+      result.errors.push('相册首页请求了三维资源 ' + url.pathname)
+    }
+  })
+  page.on('pageerror', error => result.errors.push(error.message))
+  page.on('console', msg => {
+    if (msg.type() === 'error') result.errors.push(msg.text().slice(0, 800))
+  })
+  try {
+    await page.goto(result.url, { waitUntil: 'domcontentloaded' })
+    return await run(page)
+  } catch (error) {
+    result.errors.push(error.message)
+    await page.screenshot({ path: join(out, result.code + '-failure.jpg'), timeout: 3000 }).catch(() => {})
+  } finally {
+    await page.close()
+    result.ms = Date.now() - start
+    result.ok = !result.errors.length
+    console.log(result.ok ? 'PASS' : 'FAIL', result.code, result.ms + ' ms', ...result.errors)
+    if (!result.ok) process.exitCode = 1
+    await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+  }
+}
+
+let server
+try {
+  if (!process.argv[2]) server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  const base = new URL(process.argv[2] ?? server.resolvedUrls.local[0])
+  report.base = base.href
+  report.album = { code: 'album', url: base.href }
+  const links = await check(report.album, async page => {
+    await page.setViewportSize({ width: 2552, height: 1308 })
+    const urls = await album(page)
+    const layout = await page.evaluate(() => {
+      const album = document.querySelector('#album')
+      const title = document.querySelector('.intro h1')
+      return {
+        left: document.querySelector('#siteName').getBoundingClientRect().left,
+        right: album.clientWidth - document.querySelector('#github').getBoundingClientRect().right,
+        lines: Math.round(title.clientHeight / parseFloat(getComputedStyle(title).lineHeight)),
+        notes: document.querySelectorAll('.intro p').length,
+      }
+    })
+    assert.deepEqual(layout, { left: 24, right: 24, lines: 1, notes: 3 }, '宽屏顶栏或标题布局异常')
+    await page.screenshot({ path: join(out, 'album.jpg'), quality: 94 })
+    const codes = urls.map(url => new URL(url).searchParams.get('scene'))
+    assert(urls.every(url => new URL(url).origin === base.origin), '场景链接指向其他站点')
+    assert(codes.every(code => /^[1-9][0-9]*$/.test(code ?? '')), '相册场景编号不正确')
+    assert.equal(new Set(codes).size, urls.length, '场景编号重复')
+    return urls
+  })
+  if (links) {
+    const codes = links.map(url => new URL(url).searchParams.get('scene'))
+    report.gallery = { code: 'gallery', url: base.href }
+    await check(report.gallery, page => gallery(page, report.gallery, codes))
+  }
+  for (const url of links ?? []) {
+    const result = { code: new URL(url).searchParams.get('scene'), url }
+    report.scenes.push(result)
+    await check(result, page => controls(page, result))
+  }
+  console.log('场景通过', report.scenes.filter(scene => scene.ok).length + '/' + report.scenes.length,
+    '相册三维请求', report.albumModelRequests.length, join(out, 'report.json'))
+} finally {
+  await browser.close()
+  await server?.close()
+}

@@ -1,0 +1,189 @@
+[
+  {
+    "id": "piano",
+    "code": "1",
+    "speed": 1.5,
+    "background": "#54608a",
+    "lighting": "piano"
+  },
+  {
+    "id": "street",
+    "code": "2",
+    "speed": 2.4,
+    "background": "#251c37",
+    "near": 0.02,
+    "far": 220,
+    "lighting": "surface"
+  },
+  {
+    "id": "gate",
+    "code": "3",
+    "speed": 2.8,
+    "background": "#8dc8fa",
+    "near": 0.02,
+    "far": 1040,
+    "lighting": "surface"
+  },
+  {
+    "id": "moon",
+    "code": "4",
+    "speed": 1.6,
+    "background": "#222053",
+    "near": 0.02,
+    "far": 200,
+    "lighting": "surface"
+  },
+  {
+    "id": "bay",
+    "code": "5",
+    "speed": 3,
+    "background": "#87cffa",
+    "near": 0.04,
+    "far": 3500,
+    "lighting": "surface"
+  },
+  {
+    "id": "room",
+    "code": "6",
+    "speed": 1.5,
+    "background": "#564466",
+    "near": 0.02,
+    "far": 1000,
+    "lighting": "surface"
+  },
+  {
+    "id": "grove",
+    "code": "7",
+    "speed": 1.8,
+    "background": "#eba275",
+    "near": 0.02,
+    "far": 90,
+    "lighting": "surface"
+  },
+  {
+    "id": "castle",
+    "code": "8",
+    "speed": 1.8,
+    "background": "#2c1f5c",
+    "near": 0.02,
+    "far": 400,
+    "lighting": "surface"
+  },
+  {
+    "id": "class",
+    "code": "9",
+    "speed": 1.7,
+    "background": "#99c3fb",
+    "near": 0.02,
+    "far": 150,
+    "lighting": "surface"
+  },
+  {
+    "id": "show",
+    "code": "10",
+    "speed": 2,
+    "background": "#171522",
+    "near": 0.02,
+    "far": 120,
+    "lighting": "surface"
+  },
+  {
+    "id": "pond",
+    "code": "11",
+    "speed": 2.2,
+    "background": "#9bcff6",
+    "near": 0.04,
+    "far": 2500,
+    "lighting": "surface"
+  },
+  {
+    "id": "lounge",
+    "code": "12",
+    "speed": 1.9,
+    "background": "#654e57",
+    "near": 0.02,
+    "far": 350,
+    "lighting": "surface"
+  },
+  {
+    "id": "camp",
+    "code": "13",
+    "speed": 1.9,
+    "background": "#201e41",
+    "near": 0.02,
+    "far": 2000,
+    "lighting": "surface"
+  },
+  {
+    "id": "bridge",
+    "code": "14",
+    "speed": 2,
+    "background": "#491b29",
+    "near": 0.02,
+    "far": 180,
+    "lighting": "surface"
+  },
+  {
+    "id": "stadium",
+    "code": "15",
+    "speed": 4.2,
+    "background": "#96c8f4",
+    "near": 0.04,
+    "far": 13000,
+    "lighting": "surface"
+  },
+  {
+    "id": "tower",
+    "code": "16",
+    "speed": 2.5,
+    "background": "#2b2049",
+    "near": 0.04,
+    "far": 8000,
+    "lighting": "surface"
+  },
+  {
+    "id": "sofa",
+    "code": "17",
+    "speed": 1.3,
+    "background": "#b79faa",
+    "near": 0.02,
+    "far": 200,
+    "lighting": "surface"
+  },
+  {
+    "id": "stage",
+    "code": "18",
+    "speed": 2.1,
+    "background": "#18132e",
+    "near": 0.02,
+    "far": 220,
+    "lighting": "surface"
+  },
+  {
+    "id": "snow",
+    "code": "19",
+    "speed": 1.5,
+    "background": "#312a56",
+    "near": 0.04,
+    "far": 2222,
+    "lighting": "surface"
+  },
+  {
+    "id": "bar",
+    "code": "20",
+    "speed": 1.9,
+    "background": "#261d35",
+    "near": 0.02,
+    "far": 1000,
+    "lighting": "surface"
+  },
+  {
+    "id": "ktv",
+    "code": "21",
+    "speed": 1.5,
+    "background": "#080915",
+    "near": 0.02,
+    "far": 200,
+    "lighting": "surface"
+  }
+]
