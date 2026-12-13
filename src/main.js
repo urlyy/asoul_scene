@@ -25,7 +25,7 @@ function showAlbum() {
   if (site.githubUrl) $('#github').href = site.githubUrl
   else {
     $('#github').setAttribute('aria-disabled', 'true')
-    $('#github').title = 'GitHub 链接暂未开放'
+    $('#github').title = 'GitHub链接暂未开放'
   }
   const photos = $('#photos')
   for (const [index, entry] of catalog.entries()) {
@@ -87,7 +87,7 @@ async function start() {
   const canvas = $('#viewport')
   canvas.hidden = false
   if (!window.DecompressionStream || !canvas.getContext('webgl2', { antialias: true, alpha: false })) {
-    return message('浏览器不支持', '请使用支持 WebGL 2 和流式解压的新版电脑浏览器。')
+    return message('浏览器不支持', '请使用支持WebGL 2和流式解压的新版电脑浏览器。')
   }
   $('#eye').append(createElement(EyeOff))
   $('#drag').append(createElement(MouseLeft))
@@ -111,7 +111,7 @@ async function start() {
 
 start().catch(error => {
   console.error(error)
-  const hint = /webgl/i.test(error.message) ? '请开启浏览器硬件加速，并确认显卡支持 WebGL 2。' : '请检查网络连接，然后重试。'
+  const hint = /webgl/i.test(error.message) ? '请开启浏览器硬件加速，并确认显卡支持WebGL 2。' : '请检查网络连接，然后重试。'
   message('场景加载失败', hint)
   $('#retry').href = location.href
   $('#retry').hidden = false

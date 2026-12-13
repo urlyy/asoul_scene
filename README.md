@@ -4,12 +4,12 @@
 
 <h1 align="center">asoul_scene</h1>
 
-<p align="center">在 3D 场景里自由取景，或直接下载背景图。</p>
+<p align="center">在3D场景里自由取景，或直接下载背景图。</p>
 
 <p align="center">
   <a href="https://asoul-scene.pages.dev/"><strong>打开枝江直播场景</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/urlyy/asoul_scene/releases/tag/1.0.0">下载 Blender 工程</a>
+  <a href="https://github.com/urlyy/asoul_scene/releases/tag/1.0.0">下载Blender工程</a>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 
 用电脑打开[枝江直播场景](https://asoul-scene.pages.dev/)，在「截图图库」里点开缩略图，点击右上角的「下载原图」。按 <kbd>←</kbd> <kbd>→</kbd> 切换图片，点击图片周围的黑色空白或按 <kbd>Esc</kbd> 关闭。
 
-场景由 AI 根据录播片段生成，细节可能与枝江原模型有差异。
+场景由AI根据录播片段生成，细节可能与枝江原模型有差异。
 
 ## 漫游与截图
 
@@ -46,8 +46,8 @@
 
 镜头能穿墙。迷路时按 <kbd>R</kbd> 恢复初始位置、朝向和焦距。想换场景，点击左上角的「返回相册」。如果界面已隐藏，先按 <kbd>H</kbd> 显示界面。
 
-建议使用支持 WebGL 2 和流式解压的桌面版 Chrome 或 Edge。手机和平板会显示电脑访问提示。
+建议使用支持WebGL 2和流式解压的桌面版Chrome或Edge。手机和平板会显示电脑访问提示。
 
 ## 其他
 
-[开发与部署指南](tools/README.md) · [添加场景](tools/README.md#添加场景) · [从 Blender 更新模型](tools/README.md#从-blender-更新模型) · [第三方依赖许可](public/third-party.txt)
+[开发与部署指南](tools/README.md) · [添加场景](tools/README.md#添加场景) · [从Blender更新模型](tools/README.md#从blender更新模型) · [第三方依赖许可](public/third-party.txt)
