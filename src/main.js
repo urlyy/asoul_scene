@@ -90,11 +90,11 @@ function returnToAlbum(event) {
 }
 
 async function start() {
-  if (mobile) return message('请使用电脑访问', '场景漫游需要键盘和鼠标。')
   if (sceneId === null) return showAlbum()
   $('#back').prepend(createElement(ArrowLeft))
   $('#back').addEventListener('click', returnToAlbum, { signal })
   $('#back').hidden = false
+  if (mobile) return message('请使用电脑打开三维场景', '场景漫游需要键盘和鼠标。点击「返回」可继续浏览首页。')
   if (!scene) return message('没有找到这个场景', '请返回首页选择场景。')
   const title = '场景 ' + scene.code
   document.title = title + ' · ' + site.name
