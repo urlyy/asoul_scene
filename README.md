@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/favicon.png" width="80" height="80" alt="枝江场景集的猫咪图标">
+  <img src="public/favicon.png" width="80" height="80" alt="枝江直播场景的猫咪图标">
 </p>
 
 <h1 align="center">asoul_scene</h1>
@@ -7,7 +7,7 @@
 <p align="center">在 3D 场景里自由取景，或直接下载背景图。</p>
 
 <p align="center">
-  <a href="https://asoul-scene.pages.dev/"><strong>打开枝江场景集</strong></a>
+  <a href="https://asoul-scene.pages.dev/"><strong>打开枝江直播场景</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/urlyy/asoul_scene/releases/tag/1.0.0">下载 Blender 工程</a>
 </p>
@@ -20,7 +20,7 @@
 
 ## 下载背景图
 
-用电脑打开[枝江场景集](https://asoul-scene.pages.dev/)，在「截图图库」里点开缩略图，点击右上角的「下载原图」。按 <kbd>←</kbd> <kbd>→</kbd> 切换图片，点击图片周围的黑色空白或按 <kbd>Esc</kbd> 关闭。
+用电脑打开[枝江直播场景](https://asoul-scene.pages.dev/)，在「截图图库」里点开缩略图，点击右上角的「下载原图」。按 <kbd>←</kbd> <kbd>→</kbd> 切换图片，点击图片周围的黑色空白或按 <kbd>Esc</kbd> 关闭。
 
 场景由 AI 根据录播片段生成，细节可能与枝江原模型有差异。
 

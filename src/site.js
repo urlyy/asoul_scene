@@ -1,4 +1,4 @@
 export const site = {
-  name: '枝江场景集',
+  name: '枝江直播场景',
   githubUrl: 'https://github.com/urlyy/asoul_scene',
 }
