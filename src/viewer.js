@@ -4,7 +4,9 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { applyLighting, createBloom, stabilizeEdges } from './lighting.js'
+import { applyLighting, createBloom, sceneSamples, stabilizeEdges } from './lighting.js'
+import { createCuller } from './culling.js'
+import { createFrameQueue } from './frameQueue.js'
 import { createAccumulation } from './accumulation.js'
 import { applyIrradiance } from './irradiance.js'
 
@@ -20,18 +22,60 @@ function lighting(world, preset) {
   world.add(sky, key)
 }
 
-export async function createViewer(canvas, scene, buffer, { calibration = false, signal } = {}) {
-  // Keep the depth precision needed for thin decals and the surfaces they
-  // sit on, even in scenes that extend hundreds of metres into the distance.
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, logarithmicDepthBuffer: true })
+function supportsReversedDepth(gl) {
+  if (!gl.getExtension('EXT_clip_control') || !gl.getExtension('EXT_color_buffer_float')) return false
+  // Drivers round sample counts up. Both attachments must round to the
+  // same count or the multisampled framebuffer will be incomplete.
+  function samples(format) {
+    const counts = gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)
+    return Math.min(...(counts ?? []).filter(n => n >= sceneSamples))
+  }
+  const depth = samples(gl.DEPTH_COMPONENT32F)
+  return Number.isFinite(depth) && depth === samples(gl.RGBA16F)
+}
+
+function createRenderer(canvas, bloom, auxiliaryCamera) {
+  // With HDR, geometry already gets MSAA and depth in the scene target.
+  // The canvas receives a single full-screen triangle with no edges to smooth.
+  const context = (element, direct) => element.getContext('webgl2', {
+    antialias: direct, depth: direct, alpha: false, powerPreference: 'high-performance',
+  })
+  let gl = context(canvas, !bloom)
+  if (bloom && !gl?.getExtension('EXT_color_buffer_float')) {
+    // Context attributes are immutable. Restore native MSAA and depth for
+    // direct rendering when this device cannot allocate the HDR target.
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    const direct = canvas.cloneNode(false)
+    gl = context(direct, true)
+    if (gl) canvas.replaceWith(direct)
+    canvas = direct
+  }
+  if (!gl) throw new Error('WebGL 2 unavailable')
+  // Hardware depth testing can reject hidden fragments before running their
+  // lighting shaders. Only switch with a floating point depth attachment.
+  // Keep the existing convention for reflection and shadow cameras.
+  const reversed = Boolean(bloom && !auxiliaryCamera && supportsReversedDepth(gl))
+  return new WebGLRenderer({
+    canvas, context: gl, reversedDepthBuffer: reversed, logarithmicDepthBuffer: !reversed,
+  })
+}
+
+export async function createViewer(element, scene, buffer, { calibration = false, signal } = {}) {
+  const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '')
+  signal?.throwIfAborted()
+  const bloom = await applyLighting(model, scene)
+  signal?.throwIfAborted()
+  const auxiliaryCamera = scene.code === '11' || scene.code === '6' || model.scene.userData.relight
+  const renderer = createRenderer(element, bloom, auxiliaryCamera)
+  const canvas = renderer.domElement
+  const gl = renderer.getContext()
+  const queue = createFrameQueue(gl)
+  canvas.addEventListener('webglcontextlost', queue.reset, { signal })
   const world = new Scene()
   world.background = new Color(scene.background ?? '#54608a')
   lighting(world, scene.lighting)
-  const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '')
-  signal?.throwIfAborted()
   world.add(model.scene)
   if (model.scene.userData.relight) (await import('./relight.js')).relight(model.scene, renderer)
-  const bloom = await applyLighting(model, scene)
   signal?.throwIfAborted()
   if (scene.code === '2') (await import('./street.js')).setupStreet(model)
   if (scene.code === '12') (await import('./lounge.js')).setupLounge(model)
@@ -56,6 +100,13 @@ export async function createViewer(canvas, scene, buffer, { calibration = false,
   signal?.throwIfAborted()
   stabilizeEdges(model, scene.code)
   if (scene.code === '6') (await import('./globes.js')).setupGlobes(model.scene, world, renderer, scene.far)
+  // Keep the reflection camera and animated shoreline out of static range tests.
+  const cull = scene.code === '11' ? null : createCuller(model.scene, {
+    split: ['2', '3', '7', '8', '12', '15', '19', '20'].includes(scene.code),
+    // The stadium's dense foliage gained no sustained FPS from extra runs.
+    partialInstances: scene.code === '3',
+    occlusion: renderer.capabilities.reversedDepthBuffer && ['2', '15'].includes(scene.code),
+  })
   const initial = scene.camera
   const camera = new PerspectiveCamera(initial.fov, reference, scene.near ?? .015, scene.far ?? 1000)
   const composer = bloom && createBloom(renderer, world, camera, scene.code)
@@ -124,16 +175,20 @@ export async function createViewer(canvas, scene, buffer, { calibration = false,
     invalidate()
   }
   function render() {
+    // Leave dirty set while the GPU is busy so the latest input wins.
+    if (gl.isContextLost() || !queue.canDraw(dirty, performance.now())) return
     if (shore ? !shore(camera, dirty) : !dirty) {
-      if (!dirty) accumulation.refine()
-      return
+      if (dirty || !accumulation.refine()) return
+    } else {
+      if (dirty) cull?.(camera, width, height)
+      if (composer) composer.render()
+      else renderer.render(world, camera)
+      // Animated shoreline samples must stay separate from static samples.
+      accumulation.begin(!dirty)
+      dirty = false
     }
-    if (composer) composer.render()
-    else renderer.render(world, camera)
-    // A redraw without input means the shoreline is in motion. Keep its
-    // instantaneous spatial samples separate from static camera samples.
-    accumulation.begin(!dirty)
-    dirty = false
+    queue.submitted(performance.now())
+    return true
   }
 
   resize()
@@ -145,6 +200,7 @@ export async function createViewer(canvas, scene, buffer, { calibration = false,
     if (signal?.aborted) dispose()
   }
   function dispose() {
+    queue.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
   }
@@ -153,5 +209,5 @@ export async function createViewer(canvas, scene, buffer, { calibration = false,
   window.addEventListener('resize', resize, { signal })
   canvas.addEventListener('webglcontextrestored', resize, { signal })
   render()
-  return { render, reset, zoom, drag, rotate, move }
+  return { canvas, render, reset, zoom, drag, rotate, move }
 }

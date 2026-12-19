@@ -50,4 +50,4 @@
 
 ## 其他
 
-[开发与部署指南](tools/README.md) · [添加场景](tools/README.md#添加场景) · [从Blender更新模型](tools/README.md#从blender更新模型) · [第三方依赖许可](public/third-party.txt)
+[开发与部署指南](tools/README.md) · [预览与性能测试](tools/README.md#预览与性能测试) · [添加场景](tools/README.md#添加场景) · [从Blender更新模型](tools/README.md#从blender更新模型) · [第三方依赖许可](public/third-party.txt)

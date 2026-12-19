@@ -1,10 +1,12 @@
 import { chromium } from 'playwright-core'
 
-export async function launchBrowser(channel) {
+export async function launchBrowser(channel, { discrete = false, headless = true } = {}) {
   let cause
+  const args = discrete ? ['--force-high-performance-gpu'] : ['--enable-unsafe-swiftshader']
+  if (!headless) args.push('--start-maximized')
   for (const candidate of channel ? [channel] : ['chrome', 'msedge', undefined]) {
     try {
-      return await chromium.launch({ channel: candidate, args: ['--enable-unsafe-swiftshader'] })
+      return await chromium.launch({ channel: candidate, args, headless, chromiumSandbox: !headless })
     } catch (error) {
       cause = error
     }

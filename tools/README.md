@@ -9,19 +9,59 @@ npm ci
 npm run dev
 ```
 
-打开终端显示的地址。改动场景清单、模型、机位或图片后，重新启动开发服务。站名和右上角GitHub链接在 [src/site.js](../src/site.js) 中设置。`githubUrl` 留空时仅显示图标。
+`npm run dev` 会先打包全部模型，再启动开发服务。打开终端显示的地址。改动场景清单、模型、机位或图片后，重新启动开发服务。站名和右上角 GitHub 链接在 [src/site.js](../src/site.js) 中设置。`githubUrl` 留空时仅显示图标。
+
+## 预览与性能测试
+
+已有 `public/parts/` 和 `src/catalog.generated.json` 时，以下命令会读取当前源码和现有分片，无需重新打包。浏览器测试、预览和基准测试需要本机安装 Chrome、Edge 或 Playwright Chromium。
+
+```sh
+npm test
+npm run preview:gpu -- 2
+npm run preview:gpu -- --check 2
+npm run benchmark -- 2 15 19 20
+npm run benchmark -- --turn 2 15 19 20
+npm run benchmark -- --close --latency 15
+npm run benchmark -- --close --latency --discrete 15
+```
+
+`npm test` 检查模型分片、可见性剔除和帧提交队列。无需启动浏览器。
+
+网页创建 WebGL 2 上下文时会请求高性能 GPU。系统和浏览器决定最终使用的设备。`preview:gpu` 和基准测试的 `--discrete` 还会给独立浏览器进程传入高性能显卡启动参数。它只影响本次启动。请核对终端输出的实际渲染设备。
+
+`preview:gpu` 默认打开场景 2。关闭预览页会停止本地服务。加 `--check` 可在无头模式下检查指定场景，等画面就绪后自动退出。
+
+### 复现移动卡顿
+
+基准测试使用 2560×1440 窗口。每个场景预热一次，再重复两轮三秒漫游。默认在正面小幅转向和移动。`--turn` 改为完整转一圈。`--close` 用于操场近景，放大后沿镜头朝向前移约 25 个场景单位并左右扫视，在其他场景可能穿墙。两条可选路线互斥。
+
+| 输出字段 | 含义 |
+| --- | --- |
+| `gpu`、`width`、`height` | 浏览器报告的渲染设备和绘制缓冲区尺寸。设备信息可能受浏览器限制。 |
+| `fps` | 每秒实际提交的绘制帧数。计时包含末尾等待 GPU 完成的时间。 |
+| `p95FrameMs` | 相邻两次提交对应的动画帧时间戳间隔的第 95 百分位，包含跳过的动画帧。 |
+| `medianSubmitMs`、`medianGpuMs` | 预热期间脚本提交与 GPU 绘制耗时的中位数。两者有重叠，不能直接相加。GPU 计时不可用时显示 `null`。 |
+| `fenceMs` | 使用 `--latency` 时，每轮从提交到检测到 GPU 同步标记完成的中位数和第 95 百分位。 |
+
+耗时单位为毫秒。`--latency` 会额外插入同步标记，比较前后版本时应保持选项一致。`fenceMs` 包含排队、绘制和轮询等待时间，不包含完整的输入、浏览器合成与屏幕呈现过程。帧率相近时，可结合这项指标和 `p95FrameMs` 区分操作滞后与偶发长帧。
+
+### 渲染维护
+
+- [查看器](../src/viewer.js) 在支持浮点深度和反向深度的 HDR 场景中检查颜色与深度采样数。条件不满足或使用反射、阴影辅助相机时，保留对数深度路径。
+- [几何剔除](../src/culling.js) 按原索引顺序提交可见区间。场景 3 还会细分只剩一个可见副本的大型实例批次。场景 2 和 15 在反向深度可用时使用[保守遮挡测试](../src/occlusion.js)。新增动态物体或辅助相机时，应验证包围盒与所有视角，避免用主相机的可见列表裁掉反射中的物体。
+- [帧队列](../src/frameQueue.js) 最多保留两帧在途。GPU 繁忙时继续更新输入，等接近上一帧完成时再提交最新机位。画质参数不随帧率变化。
+- [光晕合成](../src/lighting.js) 复用 Three.js r187 的 `UnrealBloomPass` 内部对象和输出着色器。升级 Three.js 后要复查光晕是否遗漏或叠加两次，并对比移动、静止和 R 复位画面。
 
 ## 构建和测试
 
 ```sh
-npm test
 npm run build
 npm run preview
 ```
 
-构建结果在 `dist/`。运行 `npm run check` 可以复查分片和图片。
+`npm run build` 会统一打包模型，构建结果在 `dist/`。运行 `npm run check` 可以复查分片和图片。
 
-运行 `npm run test:browser` 可自动启动本地预览，检查图库下载、模型按需加载和每个场景的漫游操作。它需要本机装有Chrome、Edge或Playwright Chromium。截图和结果保存在 `.work/checks/`。
+运行 `npm run test:browser` 可自动预览 `dist/`，检查图库下载、模型按需加载和每个场景的漫游操作。也可用 `npm run test:browser -- http://127.0.0.1:5173/` 检查已启动的本地服务。截图和结果保存在 `.work/checks/`。
 
 ## 从GitHub部署到Cloudflare Pages
 

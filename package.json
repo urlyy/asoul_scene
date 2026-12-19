@@ -12,8 +12,10 @@
     "dev": "npm run pack && vite",
     "build": "npm run pack && vite build && node tools/check.mjs",
     "preview": "vite preview",
+    "preview:gpu": "node tools/preview-gpu.mjs",
+    "benchmark": "node tools/benchmark.mjs",
     "check": "node tools/check.mjs",
-    "test": "node --test tools/parts.test.mjs",
+    "test": "node --test tools/parts.test.mjs tools/culling.test.mjs tools/frameQueue.test.mjs",
     "test:browser": "node tools/verify-browser.mjs"
   },
   "dependencies": {

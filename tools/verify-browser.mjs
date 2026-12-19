@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { preview } from 'vite'
+import { maxFrameDeltaMs } from '../src/controls.js'
 import { launchBrowser } from './browser.mjs'
 
 const out = fileURLToPath(new URL('../.work/checks/', import.meta.url))
@@ -141,16 +142,16 @@ async function explore(page, result, initial) {
   // moves the camera far enough to reveal previously occluded surfaces.
   for (const [key, duration] of [['d', 1500], ['w', 1400]]) {
     await page.keyboard.down(key)
-    await page.evaluate(ms => new Promise(resolve => {
+    await page.evaluate(({ ms, cap }) => new Promise(resolve => {
       let previous = performance.now()
       function step(now) {
-        ms -= Math.min(100, Math.max(0, now - previous))
+        ms -= Math.min(cap, Math.max(0, now - previous))
         previous = now
         if (ms > 0) requestAnimationFrame(step)
         else resolve()
       }
       requestAnimationFrame(step)
-    }), duration)
+    }), { ms: duration, cap: maxFrameDeltaMs })
     await page.keyboard.up(key)
   }
   const path = new URL('../models/' + result.code + '.json', import.meta.url)

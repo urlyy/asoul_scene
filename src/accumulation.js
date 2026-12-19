@@ -1,4 +1,4 @@
-import { HalfFloatType, ShaderMaterial, WebGLRenderTarget } from 'three'
+import { DepthTexture, FloatType, HalfFloatType, ShaderMaterial, WebGLRenderTarget } from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 
@@ -19,6 +19,7 @@ export function createAccumulation(renderer, world, camera, composer) {
   output.renderToScreen = true
 
   const sample = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
+  if (renderer.capabilities.reversedDepthBuffer) sample.depthTexture = new DepthTexture(1, 1, FloatType)
   const average = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
   const blend = new FullScreenQuad(new ShaderMaterial({
     depthWrite: false, depthTest: false, transparent: true,
@@ -76,10 +77,11 @@ export function createAccumulation(renderer, world, camera, composer) {
 
     // Keep the sharp live preview on screen while sampling. Composite glare
     // once from the resolved HDR pixels, then apply the scene's colour grade.
-    if (++count < taps.length) return
+    if (++count < taps.length) return true
     if (composer) composer.passes[1].render(renderer, null, average)
     output.render(renderer, null, average)
     canvas.toggleAttribute('data-resolved', true)
+    return true
   }
   return { begin, refine }
 }

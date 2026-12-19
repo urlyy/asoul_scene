@@ -89,7 +89,8 @@ export function setupShore(model) {
     const now = performance.now()
     if (dirty) {
       camera.updateMatrixWorld()
-      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      frustum.setFromProjectionMatrix(clip, camera.coordinateSystem, camera.reversedDepth)
       visible = boxes.some(box => frustum.intersectsBox(box))
     } else if (!visible || now - last < 48) return false
     time.value += Math.min(.15, (now - last) / 1000)

@@ -101,7 +101,7 @@ async function start() {
   $('#sceneName').textContent = $('#loading h2').textContent = title
   const canvas = $('#viewport')
   canvas.hidden = false
-  if (!window.DecompressionStream || !canvas.getContext('webgl2', { antialias: true, alpha: false })) {
+  if (!window.DecompressionStream || !window.WebGL2RenderingContext) {
     return message('浏览器不支持', '请使用支持WebGL 2和流式解压的新版电脑浏览器。')
   }
   $('#eye').append(createElement(EyeOff))
@@ -120,7 +120,7 @@ async function start() {
   if (signal.aborted) return
   const viewer = await createViewer(canvas, scene, buffer, { signal })
   if (signal.aborted) return
-  bindControls(canvas, viewer, scene, toggleFullscreen, signal)
+  bindControls(viewer.canvas, viewer, scene, toggleFullscreen, signal)
   $('.progress i').style.width = '100%'
   $('#ui').hidden = false
   loading.classList.add('ready')

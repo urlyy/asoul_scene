@@ -1,5 +1,5 @@
 import {
-  LinearFilter, HalfFloatType, ShaderChunk,
+  DepthTexture, FloatType, LinearFilter, HalfFloatType, ShaderChunk,
   MultiplyBlending, WebGLRenderTarget, Vector2,
 } from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
@@ -194,13 +194,26 @@ export async function applyLighting(model, scene) {
   return scene.lighting === 'surface' && (bloom || profile?.glare?.some(p => p.threshold < 1))
 }
 
+export const sceneSamples = 2
+
 export function createBloom(renderer, world, camera, code) {
   if (!renderer.extensions.has('EXT_color_buffer_float')) return null
-  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 2 })
+  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: sceneSamples })
+  if (renderer.capabilities.reversedDepthBuffer) target.depthTexture = new DepthTexture(1, 1, FloatType)
+  // Only colour is sampled after the scene pass.
+  target.resolveDepthBuffer = false
   const composer = new EffectComposer(renderer, target)
   composer.addPass(new RenderPass(world, camera))
   const profile = settings[code] ?? {}
   const scatter = lightScatter(code, profile.glare)
+  // A non-finite fragment on a subpixel bevel can poison every blur level.
+  // Check the exponent bits because some ANGLE drivers optimize away isnan().
+  const highPass = scatter.materialHighPassFilter
+  highPass.fragmentShader = highPass.fragmentShader.replace(
+    'vec4 texel = texture2D( tDiffuse, vUv );', `$&
+      if (any(greaterThanEqual(floatBitsToUint(abs(texel.rgb)), uvec3(0x7f800000u)))) {
+        texel = vec4(0.);
+      }`)
   if (code === '21') {
     // KTV has an entire wall of emissive screen pixels. A fixed number of
     // blur texels covers far too much of the room on smaller displays.
@@ -212,6 +225,23 @@ export function createBloom(renderer, world, camera, code) {
   }
   composer.addPass(scatter)
   const output = new OutputPass()
+  // Bloom's intermediate passes cover every pixel and never use scene depth.
+  for (const buffer of [scatter.renderTargetBright, ...scatter.renderTargetsHorizontal,
+    ...scatter.renderTargetsVertical]) buffer.depthBuffer = false
+
+  // Three r187 normally blends back into the multisampled HDR scene, forcing
+  // another full-size resolve. Add the same linear RGB in the output shader
+  // before grading, for both live frames and the accumulated still.
+  const quad = scatter._fsQuad
+  const draw = quad.render.bind(quad)
+  quad.render = renderer => {
+    if (quad.material !== scatter.blendMaterial) draw(renderer)
+  }
+  output.uniforms.glareMap = { value: scatter.renderTargetsHorizontal[0].texture }
+  output.material.fragmentShader = output.material.fragmentShader
+    .replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse, glareMap;')
+    .replace('gl_FragColor = texture2D( tDiffuse, vUv );',
+      '$&\n gl_FragColor.rgb += texture2D( glareMap, vUv ).rgb;')
   if (profile.lift) {
     // Final additive light and HSV adjustment in the bar's compositor.
     const m = output.material

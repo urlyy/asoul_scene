@@ -1,3 +1,6 @@
+// Preserve travel through occasional slow frames, but cap long stalls.
+export const maxFrameDeltaMs = 200
+
 const flightKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyZ',
@@ -28,7 +31,7 @@ export function bindControls(canvas, viewer, scene, toggleFullscreen, signal) {
       }
     }
   }, { signal })
-  window.addEventListener('keyup', event => keys.delete(event.code))
+  window.addEventListener('keyup', event => keys.delete(event.code), { signal })
 
   canvas.addEventListener('wheel', event => {
     event.preventDefault()
@@ -51,7 +54,7 @@ export function bindControls(canvas, viewer, scene, toggleFullscreen, signal) {
   let last = performance.now()
   function frame(now) {
     if (signal?.aborted) return
-    const dt = Math.min(.1, Math.max(0, (now - last) / 1000))
+    const dt = Math.min(maxFrameDeltaMs, Math.max(0, now - last)) / 1000
     last = now
     const rate = held('KeyZ') ? .16 : held('ShiftLeft') || held('ShiftRight') ? 3 : 1
     const yaw = held('ArrowLeft') - held('ArrowRight')
