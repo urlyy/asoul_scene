@@ -1,13 +1,14 @@
 import { Data3DTexture, LinearFilter, Vector3 } from 'three'
 
 const profiles = import.meta.glob('./indirect/*.json', { import: 'default' })
+export const loadIrradiance = code => profiles['./indirect/' + code + '.json']?.()
 
 // Only a coarse RGB correction field is shipped. It contains no camera,
 // visible-surface lookup, reference frames or per-pixel colour replacements.
 export async function applyIrradiance(root, code) {
-  const load = profiles['./indirect/' + code + '.json']
-  if (!load) return
-  const { center, scale, size, rgb } = await load()
+  const profile = await loadIrradiance(code)
+  if (!profile) return
+  const { center, scale, size, rgb } = profile
   const data = atob(rgb)
   const rgba = new Uint8Array(size[0] * size[1] * size[2] * 4)
   for (let i = 0, j = 0; i < data.length; i += 3, j += 4) {

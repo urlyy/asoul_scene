@@ -5,25 +5,85 @@ const instanceBlockSize = 512 * 3
 
 // Bound consecutive indices so the same buffers, triangle order and depth
 // ties can be used from every camera position.
-function bounds(g, size) {
+export const splitScene = code => ['2', '3', '7', '8', '12', '15', '19', '20'].includes(code)
+export const staticBlockSize = 128 * 3
+export const instanceSize = (count, detailed) => detailed ? instanceBlockSize : 3 * Math.ceil(count / (3 * 32))
+
+// EXT_mesh_gpu_instancing replaces the loader's mesh with a new object.
+// Its association can contain only a node index, with no primitive index.
+export function primitiveRef(parser, mesh) {
+  const ref = parser.associations.get(mesh)
+  if (ref?.meshes != null && ref.primitives != null) return [ref.meshes, ref.primitives]
+  if (!mesh.isInstancedMesh) return
+  const node = ref?.nodes ?? parser.associations.get(mesh.parent)?.nodes
+  const id = parser.json.nodes?.[node]?.mesh
+  const primitives = parser.json.meshes?.[id]?.primitives
+  if (!primitives) return
+  if (ref?.nodes != null) return primitives.length === 1 ? [id, 0] : undefined
+  if (mesh.parent.children.length === primitives.length) return [id, mesh.parent.children.indexOf(mesh)]
+}
+
+// Bind by GLTF primitive before scene-specific setup can replace geometry.
+export function readBounds(model, data) {
+  if (!data?.length) return
+  const records = new Map(), cache = new WeakMap()
+  for (let i = 0; i < data.length;) {
+    const mesh = data[i++], primitive = data[i++], size = data[i++], count = data[i++]
+    if (!Number.isSafeInteger(count) || count <= 0 || i + 6 * count > data.length) return
+    records.set(mesh + '/' + primitive, { size, data: data.subarray(i, i + 6 * count) })
+    i += 6 * count
+  }
+  model.scene.traverse(mesh => {
+    if (!mesh.isMesh) return
+    const ref = primitiveRef(model.parser, mesh)
+    const record = ref && records.get(ref.join('/'))
+    const g = mesh.geometry
+    if (record) cache.set(g, { ...record, index: g.index, position: g.attributes.position })
+  })
+  return cache
+}
+
+export function bounds(g, size, cache) {
   const index = g.index, position = g.attributes.position
   const blocks = []
+  const cached = cache?.get(g)
+  if (cached?.size === size && cached.index === index && cached.position === position &&
+      cached.data.length === 6 * Math.ceil(index.count / size)) {
+    for (let i = 0; i < cached.data.length; i += 6) {
+      const box = new Box3()
+      box.min.fromArray(cached.data, i)
+      box.max.fromArray(cached.data, i + 3)
+      blocks.push(box)
+    }
+    return blocks
+  }
+  const packed = position.array instanceof Float32Array && !position.isInterleavedBufferAttribute &&
+    position.itemSize === 3 && !position.normalized && !index.isInterleavedBufferAttribute && !index.normalized
   const point = new Vector3()
   for (let start = 0; start < index.count; start += size) {
     const box = new Box3()
     const end = Math.min(start + size, index.count)
     for (let j = start; j < end; j++) {
-      box.expandByPoint(point.fromBufferAttribute(position, index.getX(j)))
+      if (packed) {
+        const k = index.array[j] * 3, p = position.array
+        const x = p[k], y = p[k + 1], z = p[k + 2]
+        if (x < box.min.x) box.min.x = x
+        if (y < box.min.y) box.min.y = y
+        if (z < box.min.z) box.min.z = z
+        if (x > box.max.x) box.max.x = x
+        if (y > box.max.y) box.max.y = y
+        if (z > box.max.z) box.max.z = z
+      } else box.expandByPoint(point.fromBufferAttribute(position, index.getX(j)))
     }
     blocks.push(box)
   }
   return blocks
 }
 
-function createRanges(mesh, depth, pieces) {
+function createRanges(mesh, depth, pieces, cache) {
   const g = mesh.geometry, index = g.index
-  const size = pieces ? instanceBlockSize : 128 * 3
-  const blocks = pieces ?? bounds(g, size)
+  const size = pieces ? instanceBlockSize : staticBlockSize
+  const blocks = pieces ?? bounds(g, size, cache)
   const parents = []
   if (!pieces) {
     for (const box of blocks) box.applyMatrix4(mesh.matrixWorld).expandByScalar(.001)
@@ -113,7 +173,7 @@ function createRanges(mesh, depth, pieces) {
 
 // Three culls an entire InstancedMesh by one sphere. Test the individual
 // static copies before submitting dense geometry, preserving their order.
-export function createCuller(root, { split = false, occlusion = false, partialInstances = false } = {}) {
+export function createCuller(root, { split = false, occlusion = false, cache, partialInstances = false } = {}) {
   const batches = []
   const shared = new Set(), seen = new Set()
   const parts = new Map()
@@ -135,7 +195,7 @@ export function createCuller(root, { split = false, occlusion = false, partialIn
         g.drawRange.start === 0 && g.drawRange.count === Infinity &&
         !g.groups.length && !Array.isArray(mesh.material) && !mesh.material.wireframe &&
         !mesh.material.transparent && mesh.material.depthWrite) {
-      batches.push(createRanges(mesh, depth))
+      batches.push(createRanges(mesh, depth, null, cache))
       return
     }
     if (!g.boundingBox) g.computeBoundingBox()
@@ -149,7 +209,7 @@ export function createCuller(root, { split = false, occlusion = false, partialIn
       !Array.isArray(mesh.material) && !mesh.material.transparent && !mesh.material.wireframe &&
       mesh.material.depthWrite && !mesh.material.displacementMap && !mesh.material.isShaderMaterial
     if (split && mesh.isInstancedMesh && g.index?.count > 45000 && !parts.has(g)) {
-      parts.set(g, bounds(g, detailed ? instanceBlockSize : 3 * Math.ceil(g.index.count / (3 * 32))))
+      parts.set(g, bounds(g, instanceSize(g.index.count, detailed), cache))
     }
     const matrix = new Matrix4()
     for (let i = 0; i < count; i++) {

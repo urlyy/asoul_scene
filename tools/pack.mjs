@@ -4,6 +4,8 @@ import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { createGzip } from 'node:zlib'
 import { pipeline } from 'node:stream/promises'
+import { splitScene } from '../src/culling.js'
+import { bakeBounds } from './bakeBounds.mjs'
 import { loadCatalog } from './catalog.mjs'
 
 const partBytes = 8 * 1024 * 1024
@@ -21,6 +23,20 @@ async function imageUrl(path) {
   })
   const version = createHash('sha256').update(data).digest('hex').slice(0, 20)
   return path + '?v=' + version
+}
+
+async function packBounds(code) {
+  const raw = await readFile('models/' + code + '.glb')
+  const buffer = raw.byteLength === raw.buffer.byteLength ? raw.buffer :
+    raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
+  const data = await bakeBounds(buffer, code)
+  console.log('场景', code, '预计算', data.byteLength, 'bytes')
+  if (data.length) {
+    const digest = createHash('sha256').update(data).digest('hex')
+    await writeFile(out + '/' + digest + '.bin', data)
+    used.add(digest + '.bin')
+    return { digest, size: data.byteLength }
+  }
 }
 
 function validateCamera(camera, id) {
@@ -76,7 +92,8 @@ for (const entry of entries) {
   if (header?.toString('ascii', 0, 4) !== 'glTF' || header.readUInt32LE(4) !== 2 ||
       header.readUInt32LE(8) !== size) throw new Error(id + ' 不是完整的 GLB 2.0')
   const sha256 = hash.digest('hex')
-  catalog.push({ ...entry, camera, sha256, cover, still, thumbnail, size, parts })
+  const boundsPart = await packBounds(code)
+  catalog.push({ ...entry, camera, sha256, cover, still, thumbnail, size, parts, boundsPart, boundsEnabled: splitScene(code) })
   const packed = parts.reduce((sum, p) => sum + p.size, 0)
   console.log('场景 ' + code, (size / 1048576).toFixed(2), 'MiB →', (packed / 1048576).toFixed(2), 'MiB,', parts.length, '片')
 }

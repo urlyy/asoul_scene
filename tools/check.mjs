@@ -10,6 +10,13 @@ const staticFiles = ['favicon.png', '_headers', 'third-party.txt']
 const files = new Set(['index.html', ...staticFiles])
 for (const scene of catalog) {
   for (const url of [scene.cover, scene.still, scene.thumbnail]) files.add(url.slice(1).split('?')[0])
+  if (scene.boundsPart) {
+    const { digest: hash, size } = scene.boundsPart
+    const data = await readFile('dist/parts/' + hash + '.bin')
+    assert.equal(data.length, size)
+    assert.equal(digest(data), hash)
+    files.add('parts/' + hash + '.bin')
+  }
   for (const part of scene.parts) files.add('parts/' + part.digest + '.bin')
 }
 let count = 0, max = 0

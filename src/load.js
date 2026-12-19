@@ -1,5 +1,5 @@
 // Limit both HTTP concurrency and the number of compressed chunks held in memory.
-async function download(part, signal, progress) {
+async function download(part, signal, progress, optional = false) {
   const url = '/parts/' + part.digest + '.bin'
   for (let attempt = 0; ; attempt++) {
     let offset = 0
@@ -23,10 +23,21 @@ async function download(part, signal, progress) {
       }
       return data
     } catch (error) {
-      if (signal.aborted || attempt === 1) throw error
+      if (optional || signal.aborted || attempt === 1) throw error
       progress(-offset)
     }
   }
+}
+
+// Never hold up the initial view for optional acceleration data.
+export function preloadBounds(scene, signal) {
+  const result = {}
+  if (scene.boundsPart && crypto.subtle) {
+    download(scene.boundsPart, signal, () => {}, true)
+      .then(data => { result.data = new Float32Array(data.buffer) })
+      .catch(() => {}) // Missing or invalid data falls back to local computation.
+  }
+  return result
 }
 
 export async function loadModel(scene, onProgress, signal) {
@@ -37,13 +48,19 @@ export async function loadModel(scene, onProgress, signal) {
   signal?.throwIfAborted()
   signal?.addEventListener('abort', abort, { once: true })
   const progress = delta => onProgress((received += delta) / total)
+  // Feed gzip in order as soon as the head arrives. A slow third part
+  // must not prevent decoding the first two or starting the fourth.
+  const pending = []
   const source = new ReadableStream({
     async pull(stream) {
-      const batch = scene.parts.slice(next, next + 3)
-      const data = await Promise.all(batch.map(p => download(p, controller.signal, progress)))
-      data.forEach(chunk => stream.enqueue(chunk))
-      next += batch.length
-      if (next === scene.parts.length) stream.close()
+      while (pending.length < 3 && next < scene.parts.length) {
+        const part = scene.parts[next++]
+        pending.push(download(part, controller.signal, progress).catch(error => ({ error })))
+      }
+      const chunk = await pending.shift()
+      if (chunk.error) throw chunk.error
+      stream.enqueue(chunk)
+      if (!pending.length && next === scene.parts.length) stream.close()
     },
   })
   try {

@@ -2,7 +2,7 @@ import { createElement, ArrowLeft, ArrowUpRight, EyeOff, Maximize, Minimize, Mou
 import catalog from './catalog.generated.json'
 import { site } from './site.js'
 import { showGallery } from './gallery.js'
-import { loadModel } from './load.js'
+import { loadModel, preloadBounds } from './load.js'
 import { bindControls } from './controls.js'
 
 const $ = selector => document.querySelector(selector)
@@ -116,15 +116,20 @@ async function start() {
     $('#loading p').textContent = ratio === 1 ? '正在准备画面…' : '正在加载场景　' + Math.floor(100 * ratio) + '%'
   }
   progress(0)
-  const [{ createViewer }, buffer] = await Promise.all([import('./viewer.js'), loadModel(scene, progress, signal)])
+  const bounds = scene.boundsEnabled !== false && preloadBounds(scene, signal)
+  const modules = import('./viewer.js').then(viewer => {
+    if (!signal.aborted) viewer.preloadScene(scene.code)
+    return viewer
+  })
+  const [{ createViewer }, buffer] = await Promise.all([modules, loadModel(scene, progress, signal)])
   if (signal.aborted) return
-  const viewer = await createViewer(canvas, scene, buffer, { signal })
+  const viewer = await createViewer(canvas, scene, buffer, { signal, bounds })
   if (signal.aborted) return
   bindControls(viewer.canvas, viewer, scene, toggleFullscreen, signal)
   $('.progress i').style.width = '100%'
   $('#ui').hidden = false
   loading.classList.add('ready')
-  setTimeout(() => loading.remove(), 400)
+  setTimeout(() => loading.remove(), 180)
 }
 
 start().catch(error => {

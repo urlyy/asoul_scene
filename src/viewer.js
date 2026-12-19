@@ -5,10 +5,30 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { applyLighting, createBloom, sceneSamples, stabilizeEdges } from './lighting.js'
-import { createCuller } from './culling.js'
+import { createCuller, readBounds, splitScene } from './culling.js'
 import { createFrameQueue } from './frameQueue.js'
 import { createAccumulation } from './accumulation.js'
-import { applyIrradiance } from './irradiance.js'
+import { applyIrradiance, loadIrradiance } from './irradiance.js'
+
+const setup = {
+  2: () => import('./street.js'),
+  5: () => import('./shore.js'),
+  6: () => import('./globes.js'),
+  11: () => import('./pond.js'),
+  12: () => import('./lounge.js'),
+  13: () => import('./camp.js'),
+  15: () => import('./trees.js'),
+  16: () => import('./lobby.js'),
+  19: () => import('./windowRoom.js'),
+  20: () => import('./bar.js'),
+}
+
+// Start independent requests during model transfer. The normal setup calls
+// reuse the module cache and still handle errors at the point of use.
+export function preloadScene(code) {
+  loadIrradiance(code)?.catch(() => {})
+  setup[code]?.().catch(() => {})
+}
 
 const reference = 16 / 9
 const pitchLimit = Math.PI / 2 - 0.002
@@ -60,9 +80,10 @@ function createRenderer(canvas, bloom, auxiliaryCamera) {
   })
 }
 
-export async function createViewer(element, scene, buffer, { calibration = false, signal } = {}) {
+export async function createViewer(element, scene, buffer, { calibration = false, signal, bounds } = {}) {
   const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '')
   signal?.throwIfAborted()
+  const cache = readBounds(model, bounds?.data)
   const bloom = await applyLighting(model, scene)
   signal?.throwIfAborted()
   const auxiliaryCamera = scene.code === '11' || scene.code === '6' || model.scene.userData.relight
@@ -77,32 +98,29 @@ export async function createViewer(element, scene, buffer, { calibration = false
   world.add(model.scene)
   if (model.scene.userData.relight) (await import('./relight.js')).relight(model.scene, renderer)
   signal?.throwIfAborted()
-  if (scene.code === '2') (await import('./street.js')).setupStreet(model)
-  if (scene.code === '12') (await import('./lounge.js')).setupLounge(model)
-  if (scene.code === '13') (await import('./camp.js')).setupCamp(model)
-  if (scene.code === '15') (await import('./trees.js')).setupTrees(model)
-  if (scene.code === '16') {
-    const { setupLobby } = await import('./lobby.js')
-    await setupLobby(model, world, renderer)
-  }
-  if (scene.code === '19') (await import('./windowRoom.js')).setupWindowRoom(model)
-  if (scene.code === '20') (await import('./bar.js')).setupBar(model)
+  const extras = await setup[scene.code]?.()
+  signal?.throwIfAborted()
+  extras?.setupStreet?.(model)
+  extras?.setupLounge?.(model)
+  extras?.setupCamp?.(model)
+  extras?.setupTrees?.(model)
+  if (extras?.setupLobby) await extras.setupLobby(model, world, renderer)
+  extras?.setupWindowRoom?.(model)
+  extras?.setupBar?.(model)
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
   model.scene.traverse(node => {
     if (node.material?.map && !node.material.userData.surface) node.material.map.anisotropy = maxAnisotropy
   })
-  if (scene.code === '11') {
-    const { setupPond } = await import('./pond.js')
-    await setupPond(model, world, renderer)
-  }
-  const shore = scene.code === '5' && (await import('./shore.js')).setupShore(model)
+  if (extras?.setupPond) await extras.setupPond(model, world, renderer)
+  const shore = extras?.setupShore?.(model)
   if (!calibration) await applyIrradiance(model.scene, scene.code)
   signal?.throwIfAborted()
   stabilizeEdges(model, scene.code)
-  if (scene.code === '6') (await import('./globes.js')).setupGlobes(model.scene, world, renderer, scene.far)
+  extras?.setupGlobes?.(model.scene, world, renderer, scene.far)
   // Keep the reflection camera and animated shoreline out of static range tests.
   const cull = scene.code === '11' ? null : createCuller(model.scene, {
-    split: ['2', '3', '7', '8', '12', '15', '19', '20'].includes(scene.code),
+    cache,
+    split: splitScene(scene.code),
     // The stadium's dense foliage gained no sustained FPS from extra runs.
     partialInstances: scene.code === '3',
     occlusion: renderer.capabilities.reversedDepthBuffer && ['2', '15'].includes(scene.code),
@@ -193,12 +211,6 @@ export async function createViewer(element, scene, buffer, { calibration = false
 
   resize()
   reset()
-  signal?.throwIfAborted()
-  try {
-    await renderer.compileAsync(world, camera)
-  } finally {
-    if (signal?.aborted) dispose()
-  }
   function dispose() {
     queue.dispose()
     renderer.dispose()
@@ -208,6 +220,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
   signal?.addEventListener('abort', dispose, { once: true })
   window.addEventListener('resize', resize, { signal })
   canvas.addEventListener('webglcontextrestored', resize, { signal })
+  // Compile only programs needed by the initial culled view.
   render()
   return { canvas, render, reset, zoom, drag, rotate, move }
 }

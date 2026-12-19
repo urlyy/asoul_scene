@@ -4,7 +4,7 @@ import {
   Box3, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh,
   Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3,
 } from 'three'
-import { createCuller } from '../src/culling.js'
+import { bounds, createCuller, readBounds, staticBlockSize } from '../src/culling.js'
 import { createOcclusion } from '../src/occlusion.js'
 
 // Reuse two triangles so the tests exercise the actual subdivision threshold
@@ -146,4 +146,33 @@ test('a partial instance uses the surviving transform and reverts to full batche
     copies.onAfterRender(renderer)
     assert.equal(calls.length, 0)
   }
+})
+
+test('cached primitive bounds match indexed geometry and reject replaced or truncated data', () => {
+  const g = strips(), mesh = new Mesh(g, new MeshBasicMaterial())
+  const model = { scene: mesh, parser: { associations: new Map([[mesh, { meshes: 2, primitives: 1 }]]) } }
+  const data = new Float32Array(4 + 6 * 1025)
+  data.set([2, 1, staticBlockSize, 1025])
+  for (let i = 0; i < 1025; i++) {
+    const z = i >= 256 && i < 768 ? 5 : -5
+    data.set([-1, -1, z, 1, 1, z], 4 + i * 6)
+  }
+  const cache = readBounds(model, data)
+  assert.ok(cache.has(g))
+  assert.deepEqual(bounds(g, staticBlockSize, cache), bounds(g, staticBlockSize))
+  assert.equal(readBounds(model, data.subarray(0, -1)), undefined)
+  g.setIndex([3, 4, 5])
+  assert.equal(bounds(g, staticBlockSize, cache)[0].min.z, 5)
+})
+
+test('GPU instances use the GLTF node reference when the loader replaces a mesh', () => {
+  const g = strips(), mesh = new InstancedMesh(g, new MeshBasicMaterial(), 1)
+  const parser = {
+    associations: new Map([[mesh, { nodes: 0 }]]),
+    json: { nodes: [{ mesh: 1 }], meshes: [{}, { primitives: [{}] }] },
+  }
+  const data = new Float32Array([1, 0, g.index.count, 1, -1, -1, -5, 1, 1, 5])
+  const cache = readBounds({ scene: mesh, parser }, data)
+  assert.ok(cache.has(g))
+  assert.deepEqual(bounds(g, g.index.count, cache), bounds(g, g.index.count))
 })
