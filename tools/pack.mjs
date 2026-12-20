@@ -1,9 +1,7 @@
 // Convert self-contained GLBs into a cacheable set of bounded static files.
-import { createReadStream } from 'node:fs'
 import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
-import { createGzip } from 'node:zlib'
-import { pipeline } from 'node:stream/promises'
+import { webModel } from './webModel.mjs'
 import { splitScene } from '../src/culling.js'
 import { bakeBounds } from './bakeBounds.mjs'
 import { loadCamera, loadCatalog } from './catalog.mjs'
@@ -24,8 +22,7 @@ async function imageUrl(path) {
   return path + '?v=' + version
 }
 
-async function packBounds(code) {
-  const raw = await readFile('models/' + code + '.glb')
+async function packBounds(code, raw) {
   const buffer = raw.byteLength === raw.buffer.byteLength ? raw.buffer :
     raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
   const data = await bakeBounds(buffer, code)
@@ -46,46 +43,25 @@ for (const entry of entries) {
     imageUrl('/stills/' + code + '.jpg'),
     imageUrl('/stills/' + code + '-thumb.jpg'),
   ])
+
+  const raw = await readFile('models/' + code + '.glb')
+  const boundsPart = await packBounds(code, raw)
+  const { glb, gzip } = await webModel(raw)
   const parts = []
-  const glb = createReadStream('models/' + code + '.glb')
-  const hash = createHash('sha256')
-  let header, offset = 0
-  const block = Buffer.allocUnsafe(partBytes)
-  async function flush() {
-    const data = block.subarray(0, offset)
+  for (let offset = 0; offset < gzip.length; offset += partBytes) {
+    const data = gzip.subarray(offset, offset + partBytes)
     const digest = createHash('sha256').update(data).digest('hex')
     const file = digest + '.bin'
     await writeFile(out + '/' + file, data)
     used.add(file)
-    parts.push({ digest, size: offset })
-    offset = 0
+    parts.push({ digest, size: data.length })
   }
-  await pipeline(glb, async function* (stream) {
-    for await (const data of stream) {
-      header ??= data.subarray(0, 12)
-      hash.update(data)
-      yield data
-    }
-  }, createGzip({ level: 6 }), async stream => {
-    for await (const data of stream) {
-      let start = 0
-      while (start < data.length) {
-        const bytes = data.copy(block, offset, start)
-        start += bytes
-        offset += bytes
-        if (offset === partBytes) await flush()
-      }
-    }
-    if (offset) await flush()
-  })
-  const size = glb.bytesRead
-  if (header?.toString('ascii', 0, 4) !== 'glTF' || header.readUInt32LE(4) !== 2 ||
-      header.readUInt32LE(8) !== size) throw new Error('场景 ' + code + ' 的 GLB 2.0 文件不完整')
-  const sha256 = hash.digest('hex')
-  const boundsPart = await packBounds(code)
-  catalog.push({ ...entry, camera, sha256, cover, still, thumbnail, size, parts, boundsPart, boundsEnabled: splitScene(code) })
-  const packed = parts.reduce((sum, p) => sum + p.size, 0)
-  console.log('场景 ' + code, (size / 1048576).toFixed(2), 'MiB →', (packed / 1048576).toFixed(2), 'MiB,', parts.length, '片')
+  const sha256 = createHash('sha256').update(glb).digest('hex')
+  const sourceSha256 = glb === raw ? sha256 : createHash('sha256').update(raw).digest('hex')
+  catalog.push({ ...entry, camera, sha256, sourceSha256, cover, still, thumbnail, size: glb.length,
+    parts, boundsPart, boundsEnabled: splitScene(code) })
+  console.log('场景 ' + code, (raw.length / 1048576).toFixed(2), 'MiB →',
+    (gzip.length / 1048576).toFixed(2), 'MiB,', parts.length, '片')
 }
 // Only remove obsolete files with our exact content-addressed naming convention.
 for (const file of await readdir(out)) {

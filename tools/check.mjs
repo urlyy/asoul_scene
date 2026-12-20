@@ -85,6 +85,8 @@ async function* parts(scene) {
 }
 for (const scene of catalog) {
   assert.match(scene.code, /^[1-9][0-9]*$/)
+  assert.equal(digest(await readFile('models/' + scene.code + '.glb')), scene.sourceSha256 ?? scene.sha256,
+    '模型已更新，请重新打包场景 ' + scene.code)
   await checkImage('/covers/' + scene.code + '.jpg', 1600, scene.cover)
   await checkImage('/stills/' + scene.code + '.jpg', 2560, scene.still)
   await checkImage('/stills/' + scene.code + '-thumb.jpg', 480, scene.thumbnail)

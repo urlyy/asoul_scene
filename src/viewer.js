@@ -2,8 +2,7 @@ import {
   Color, DirectionalLight, HemisphereLight, MathUtils, PerspectiveCamera,
   Scene, Vector3, WebGLRenderer,
 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { createDecoder, modelLoader } from './model.js'
 import { applyLighting, createBloom, sceneSamples, stabilizeEdges } from './lighting.js'
 import { createCuller, readBounds, splitScene } from './culling.js'
 import { createFrameQueue } from './frameQueue.js'
@@ -33,9 +32,10 @@ const setup = {
 
 // Start independent requests during model transfer. The normal setup calls
 // reuse the module cache and still handle errors at the point of use.
-export function preloadScene(code) {
+export function preloadScene(code, signal) {
   loadIrradiance(code)?.catch(() => {})
   setup[code]?.().catch(() => {})
+  if (signal) return createDecoder(signal)
 }
 
 const reference = 16 / 9
@@ -82,8 +82,14 @@ function createRenderer(canvas, bloom, auxiliaryCamera, offscreen) {
   })
 }
 
-export async function createViewer(element, scene, buffer, { calibration = false, signal, bounds } = {}) {
-  const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '')
+export async function createViewer(element, scene, buffer, { calibration = false, signal, bounds, decoder = createDecoder(signal) } = {}) {
+  let model
+  try {
+    signal?.throwIfAborted()
+    model = await modelLoader(decoder).parseAsync(buffer, '')
+  } finally {
+    decoder.dispose()
+  }
   signal?.throwIfAborted()
   const cache = readBounds(model, bounds?.data)
   const bloom = await applyLighting(model, scene)

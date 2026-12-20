@@ -110,20 +110,31 @@ async function start() {
   syncFullscreen()
   document.addEventListener('fullscreenchange', syncFullscreen, { signal })
 
+  let percent = -1
   const progress = ratio => {
     if (signal.aborted) return
+    const next = Math.floor(100 * ratio)
+    if (next === percent) return
+    percent = next
     $('.progress i').style.width = Math.round(90 * ratio) + '%'
-    $('#loading p').textContent = ratio === 1 ? '正在准备画面…' : '正在加载场景　' + Math.floor(100 * ratio) + '%'
+    $('#loading p').textContent = ratio === 1 ? '正在准备画面…' : '正在加载场景　' + percent + '%'
   }
   progress(0)
   const bounds = scene.boundsEnabled !== false && preloadBounds(scene, signal)
-  const modules = import('./viewer.js').then(viewer => {
-    if (!signal.aborted) viewer.preloadScene(scene.code)
-    return viewer
+  let decoder, viewer, failed = false
+  const modules = import('./viewer.js').then(module => {
+    if (!signal.aborted && !failed) decoder = module.preloadScene(scene.code, signal)
+    return module
   })
-  const [{ createViewer }, buffer] = await Promise.all([modules, loadModel(scene, progress, signal)])
-  if (signal.aborted) return
-  const viewer = await createViewer(canvas, scene, buffer, { signal, bounds })
+  try {
+    const [{ createViewer }, buffer] = await Promise.all([modules, loadModel(scene, progress, signal)])
+    if (signal.aborted) return
+    viewer = await createViewer(canvas, scene, buffer, { signal, bounds, decoder })
+  } catch (error) {
+    failed = true
+    decoder?.dispose()
+    throw error
+  }
   if (signal.aborted) return
   bindControls(viewer.canvas, viewer, scene, toggleFullscreen, signal)
   $('.progress i').style.width = '100%'
