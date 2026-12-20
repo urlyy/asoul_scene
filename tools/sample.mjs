@@ -10,6 +10,7 @@ export async function openScene(page, base, scene, calibration = false) {
     if (!response.ok) throw new Error(response.statusText)
     window.modelBytes = await response.arrayBuffer()
     const viewer = await createViewer(document.querySelector('canvas'), scene, window.modelBytes, { calibration })
+    window.sampleViewer = viewer
     window.setPose = pose => {
       Object.assign(scene.camera, pose)
       viewer.reset()

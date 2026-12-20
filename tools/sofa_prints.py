@@ -20,11 +20,20 @@ def _bell(value):
     return np.exp(-value*value)
 
 
+def _point_tree(samples):
+    tree = KDTree(sum(map(len,samples)))
+    for i,p in enumerate(np.concatenate(samples)):
+        tree.insert(p,i)
+    tree.balance()
+    return tree
+
+
 def contact_shadows(objects, plush):
     """Build a distance field from the evaluated throws and stuffed toys.
     Include the rabbit's shoes and hanging limbs in their actual positions.
     """
     samples = [p[:,[0,2,1]]*[1,-1,1] for p,*_ in plush]
+    hems = []
     for key,(name,mesh,matrices,_) in objects.items():
         if name.startswith('窗边') or len(key[3]) != 1:
             continue
@@ -34,17 +43,25 @@ def contact_shadows(objects, plush):
         points = get(mesh.vertices,'co',3)
         for matrix in matrices:
             mx = np.asarray(matrix,np.float32)
-            samples.append(points @ mx[:3,:3].T + mx[:3,3])
-    tree = KDTree(sum(map(len,samples)))
-    for i,p in enumerate(np.concatenate(samples)):
-        tree.insert(p,i)
-    tree.balance()
-    def shadow(xyz):
+            xyz = points @ mx[:3,:3].T + mx[:3,3]
+            samples.append(xyz)
+            if PRINTS.get(mat.name) == 'red' and name.startswith('格纹腰枕'):
+                hems.append(xyz[xyz[:,2] < .565])
+    tree = _point_tree(samples)
+    hem_tree = _point_tree(hems) if hems else None
+    def shadow(xyz, seat_top):
         x,y,z = xyz.T
         near = (z>.35) & (y>.11) & (abs(x)<1.88)
         distance = np.full(len(x),1.,np.float32)
         distance[near] = [tree.find(p)[2] for p in xyz[near]]
-        return .53*np.exp(-distance/.037)
+        shade = .53*np.exp(-distance/.037)
+        # The two low bolsters block the light along their rolled fronts.
+        # Follow the actual footprint, including the lifted end corners.
+        if seat_top and hem_tree is not None:
+            seat = near & (y > .28)
+            gap = np.array([hem_tree.find(p)[2] for p in xyz[seat]])
+            shade[seat] += .42*_bell(gap/.049)
+        return shade
     return shadow
 
 
@@ -93,7 +110,7 @@ def _leather(name, xyz, normal, shadow):
         light -= 12*(_bell(x/.027) + _bell((abs(x)-.93)/.029))
         height = .71 + .14*_fade((.74-abs(x))/.16) + .11*_fade((abs(x)-1.3)/.2)
         contact = .14*_fade((height+.045-z)/.145) + .24*_fade((abs(x)-1.56)/.2)
-    shade = np.clip(contact + shadow(xyz),0,.84)
+    shade = np.clip(contact + shadow(xyz,name.startswith('座垫')),0,.84)
     rgb = np.stack([light,.757*light-6,.575*light-1],axis=1)
     return rgb*(1-shade[:,None]) + shade[:,None]*[52,36,49]
 
@@ -161,8 +178,14 @@ def _cloth_light(kind, xyz, normal):
         tint = np.array([1.,.945,.855])
         light = .405 + (.565 if kind=='green' else .525)*direct
     # Contact with the seat, neighbouring pillows and the two stuffed toys.
-    bottom = .005 if window else .451
-    light *= 1 - .45*np.exp(-np.maximum(0,z-bottom)/.056)
+    if kind == 'red' and not window:
+        # Use the crown of the seat under the two bolsters. Light rolls
+        # off across the last plaid stripe and into the underside.
+        h = np.maximum(0.,z-.492)
+        light *= 1 - .55*_bell(h/.044) - .075*_bell(h/.089)
+    else:
+        bottom = .005 if window else .451
+        light *= 1 - .45*np.exp(-np.maximum(0,z-bottom)/.056)
     if window:
         light *= .76
     else:

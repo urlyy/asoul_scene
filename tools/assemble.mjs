@@ -58,13 +58,13 @@ function filterRadiance(color, index, passes) {
 async function assemble(id, stem) {
   const folder = '.work/surfaces/' + id + '/'
   const scene = await json(folder + 'scene.json')
-  if (!Number.isFinite(scene.far) || scene.far <= 0.02) throw new Error(id + ' 的相机远裁剪面无效')
+  if (!Number.isFinite(scene.far) || scene.far <= 0.02) throw new Error('场景 ' + stem + ' 的相机远裁剪面无效')
   const raw = await readFile(folder + 'geometry.bin')
   const data = ([offset, size], Type = Float32Array) =>
     new Type(raw.buffer, raw.byteOffset + offset, size / Type.BYTES_PER_ELEMENT)
   const gltf = {
     asset: { version:'2.0', generator:'Scene album' },
-    scene:0, scenes:[{nodes:[]}], nodes:[], meshes:[], materials:[],
+    scene:0, scenes:[{name:stem, nodes:[]}], nodes:[], meshes:[], materials:[],
     accessors:[], bufferViews:[], buffers:[], extensionsRequired:[compress],
     extensionsUsed:[compress,flat],
   }
@@ -130,7 +130,7 @@ async function assemble(id, stem) {
     const copies = mesh.instances ? mesh.instances[1]/40 : 1
     if (!Number.isInteger(copies) || copies < 1 ||
         (mesh.tints && (!mesh.instances || mesh.tints[1] !== copies * 12))) {
-      throw new Error(id + ' 实例变换或颜色数量不匹配')
+      throw new Error('场景 ' + stem + ' 实例变换或颜色数量不匹配')
     }
     const index = simplify(data(mesh.indices, Uint32Array), positions, copies)
     const smoothing = { '6':4, '13':3, '17':4, '19':3, '20':3 }[stem]
@@ -183,7 +183,7 @@ async function assemble(id, stem) {
     const trx = data(mesh.instances)
     let first = 0
     for (const {count, matrix} of mesh.instanceBatches ?? [{count:copies}]) {
-      if (!Number.isInteger(count) || count < 1 || first+count > copies) throw new Error(id + ' 实例分组越界')
+      if (!Number.isInteger(count) || count < 1 || first+count > copies) throw new Error('场景 ' + stem + ' 实例分组越界')
       const channels = {}
       for (const [name,width,offset] of [['TRANSLATION',3,0],['ROTATION',4,3],['SCALE',3,7]]) {
         const array = new Float32Array(width*count)
@@ -200,7 +200,7 @@ async function assemble(id, stem) {
       gltf.scenes[0].nodes.push(gltf.nodes.push(node)-1)
       first += count
     }
-    if (first !== copies) throw new Error(id + ' 实例分组计数不符')
+    if (first !== copies) throw new Error('场景 ' + stem + ' 实例分组计数不符')
   }
   if (scene.sky) {
     const bufferView = append(await readFile(folder + scene.sky))
@@ -224,7 +224,7 @@ async function assemble(id, stem) {
   const {position,quaternion,fov,shift} = scene.camera
   await writeFile('models/'+stem+'.glb',glb)
   await writeFile('models/'+stem+'.json',JSON.stringify({camera:{position,quaternion,fov,shift}},null,2)+'\n')
-  console.log(id, 'triangles', tris, 'GLB', (glb.length/1048576).toFixed(2), 'MiB')
+  console.log('场景', stem, 'triangles', tris, 'GLB', (glb.length/1048576).toFixed(2), 'MiB')
   return scene.far
 }
 

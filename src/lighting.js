@@ -6,8 +6,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { volcanoSurface } from './volcano.js'
+import { atlasEdges, joinAtlas } from './atlas.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import settings from './light-settings.json'
+import settings from './light-settings.json' with { type: 'json' }
 
 // At an MSAA silhouette the pixel centre may lie far outside a thin bevel.
 // Interpolate paint and texture coordinates at a covered location to avoid
@@ -21,20 +22,27 @@ function coveredSamples(source, stage, attributes) {
   return source
 }
 
-export function stabilizeEdges(model, code) {
-  const attributes = ['color', 'uv']
-  // In scenes 16 and 19, a grazing edge can also interpolate a depth in front
-  // of its occluder (rails behind columns and tile joints under the rug).
-  if (code === '16' || code === '19') attributes.push('logdepthbuf')
+export function stabilizeEdges(model) {
+  // A grazing edge can also interpolate a depth in front of its occluder
+  // on the logarithmic depth path.
+  const attributes = ['color', 'uv', 'logdepthbuf']
   const seen = new Set()
-  model.scene.traverse(({ material }) => {
+  model.scene.traverse(({ geometry, material }) => {
+    const atlas = material?.userData.surface && material.userData.glow === 1 &&
+      material.map && !material.vertexColors && geometry.hasAttribute('uv')
+    if (atlas && !geometry.hasAttribute('atlasEdge')) {
+      const links = atlasEdges(geometry)
+      if (links) geometry.setAttribute('atlasEdge', links)
+    }
     if (!material || seen.has(material)) return
     seen.add(material)
     const compile = material.onBeforeCompile
-    const key = material.customProgramCacheKey() + ':centroid:' + attributes.join(',')
+    const stitch = atlas && geometry.hasAttribute('atlasEdge')
+    const key = material.customProgramCacheKey() + ':centroid' + (stitch ? ':atlas' : '')
     material.customProgramCacheKey = () => key
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
+      if (stitch) joinAtlas(shader)
       shader.vertexShader = coveredSamples(shader.vertexShader, 'vertex', attributes)
       shader.fragmentShader = coveredSamples(shader.fragmentShader, 'fragment', attributes)
     }
@@ -191,14 +199,23 @@ export async function applyLighting(model, scene) {
     }
   })
   const profile = settings[scene.code]
-  return scene.lighting === 'surface' && (bloom || profile?.glare?.some(p => p.threshold < 1))
+  return (scene.lighting === 'surface' || scene.lighting === 'moongate' || scene.code === '22' || scene.code === '26' || scene.code === '27') &&
+    (bloom || profile?.glare?.some(p => p.threshold < 1))
 }
 
-export const sceneSamples = 2
+// HDR support does not guarantee MSAA. Request a count both attachments
+// support directly so the driver cannot round them to different values.
+export function sceneSamples(gl, reversedDepth = false) {
+  const counts = format => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)
+  const color = counts(gl.RGBA16F)
+  const depth = counts(reversedDepth ? gl.DEPTH_COMPONENT32F : gl.DEPTH_COMPONENT24)
+  return [4, 2].find(n => color?.includes(n) && depth?.includes(n)) ?? 0
+}
 
 export function createBloom(renderer, world, camera, code) {
   if (!renderer.extensions.has('EXT_color_buffer_float')) return null
-  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: sceneSamples })
+  const samples = sceneSamples(renderer.getContext(), renderer.capabilities.reversedDepthBuffer)
+  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples })
   if (renderer.capabilities.reversedDepthBuffer) target.depthTexture = new DepthTexture(1, 1, FloatType)
   // Only colour is sampled after the scene pass.
   target.resolveDepthBuffer = false

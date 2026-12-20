@@ -153,6 +153,29 @@ def make_material(mat, image):
             mat.surface_render_method = 'BLENDED'
 
 
+def recess_window_rails(group):
+    # These bevelled parts are centred on local origins and axis-aligned.
+    # Set only the overlapping faces back 0.49 mm on either side. Moving
+    # each bevel as a unit preserves its profile, normals and original UVs.
+    posts = [obj for obj in group if obj.name.startswith('立梃')]
+    for rail in group:
+        if not rail.name.startswith('横梃'):
+            continue
+        axes = set()
+        for post in posts:
+            delta = rail.matrix_world.translation - post.matrix_world.translation
+            span = (rail.dimensions + post.dimensions) * .5
+            if any(abs(delta[i]) >= span[i] for i in range(3)):
+                continue
+            for i in (0, 1):
+                edge = abs(rail.dimensions[i] - post.dimensions[i]) * .5
+                if abs(abs(delta[i]) - edge) < 1e-6:
+                    axes.add(i)
+        for axis in axes:
+            for v in rail.data.vertices:
+                v.co[axis] -= math.copysign(1 / 2048, v.co[axis])
+
+
 def merge_room(scene, floor, ceiling):
     surfaces = {'穿孔吸音板': ceiling, '拼花木地板｜缎光': floor}
     # Realize modifiers and text before joining each material into one draw.
@@ -183,6 +206,8 @@ def merge_room(scene, floor, ceiling):
             image = next((n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE'), None)
         if '窗影' in mat.name:
             image = lacquer_texture(group[0], mat)
+        if mat.name == '窗框｜红胡桃':
+            recess_window_rails(group)
         make_material(mat, image)
         for obj in group:
             obj.select_set(True)
@@ -200,7 +225,7 @@ def merge_room(scene, floor, ceiling):
 
 def export():
     scene = open_blend('1')
-    scene.name = 'Scene 001'
+    scene.name = '1'
     model_camera = camera_data(scene)
     prepare_cycles(scene)
     MODEL.parent.mkdir(parents=True, exist_ok=True)

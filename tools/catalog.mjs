@@ -18,6 +18,19 @@ export async function loadCatalog() {
   return scenes
 }
 
+export async function loadCamera(code) {
+  const data = JSON.parse(await readFile('models/' + code + '.json', 'utf8'))
+  const camera = data?.camera
+  const vector = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite)
+  if (!vector(camera?.position, 3) || !vector(camera.quaternion, 4) ||
+    Math.abs(Math.hypot(...camera.quaternion) - 1) > 0.001 ||
+    !Number.isFinite(camera.fov) || !(camera.fov > 0 && camera.fov < 179) ||
+    (camera.shift !== undefined && !vector(camera.shift, 2)) || Object.keys(data).length !== 1) {
+    throw new Error('场景 ' + code + ' 需要一个有效的默认机位')
+  }
+  return camera
+}
+
 // Batch exports leave manually supplied GLBs alone. Select by number first
 // so a numeric internal ID cannot overwrite another scene with that number.
 export function selectScenes(scenes, keys, { surfaceOnly = false } = {}) {

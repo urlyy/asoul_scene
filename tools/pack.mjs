@@ -6,13 +6,12 @@ import { createGzip } from 'node:zlib'
 import { pipeline } from 'node:stream/promises'
 import { splitScene } from '../src/culling.js'
 import { bakeBounds } from './bakeBounds.mjs'
-import { loadCatalog } from './catalog.mjs'
+import { loadCamera, loadCatalog } from './catalog.mjs'
 
 const partBytes = 8 * 1024 * 1024
 const out = 'public/parts'
 const catalog = []
 const used = new Set()
-const json = async path => JSON.parse(await readFile(path, 'utf8'))
 const entries = await loadCatalog()
 await mkdir(out, { recursive: true })
 
@@ -39,18 +38,9 @@ async function packBounds(code) {
   }
 }
 
-function validateCamera(camera, id) {
-  const vector = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite)
-  if (!vector(camera?.position, 3) || !vector(camera.quaternion, 4) ||
-    Math.abs(Math.hypot(...camera.quaternion) - 1) > 0.001 ||
-    !Number.isFinite(camera.fov) || !(camera.fov > 0 && camera.fov < 179) ||
-    (camera.shift && !vector(camera.shift, 2))) throw new Error(id + ' 初始机位参数不正确')
-}
-
 for (const entry of entries) {
-  const { id, code } = entry
-  const { camera } = await json('models/' + code + '.json')
-  validateCamera(camera, id)
+  const { code } = entry
+  const camera = await loadCamera(code)
   const [cover, still, thumbnail] = await Promise.all([
     imageUrl('/covers/' + code + '.jpg'),
     imageUrl('/stills/' + code + '.jpg'),
@@ -90,7 +80,7 @@ for (const entry of entries) {
   })
   const size = glb.bytesRead
   if (header?.toString('ascii', 0, 4) !== 'glTF' || header.readUInt32LE(4) !== 2 ||
-      header.readUInt32LE(8) !== size) throw new Error(id + ' 不是完整的 GLB 2.0')
+      header.readUInt32LE(8) !== size) throw new Error('场景 ' + code + ' 的 GLB 2.0 文件不完整')
   const sha256 = hash.digest('hex')
   const boundsPart = await packBounds(code)
   catalog.push({ ...entry, camera, sha256, cover, still, thumbnail, size, parts, boundsPart, boundsEnabled: splitScene(code) })

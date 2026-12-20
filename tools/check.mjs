@@ -3,9 +3,12 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { createGunzip } from 'node:zlib'
 import { pipeline } from 'node:stream/promises'
 import assert from 'node:assert/strict'
+import { loadCamera, loadCatalog } from './catalog.mjs'
 
 const digest = data => createHash('sha256').update(data).digest('hex')
 const catalog = JSON.parse(await readFile('src/catalog.generated.json', 'utf8'))
+const sources = await loadCatalog()
+assert.deepEqual(catalog.map(s => s.code), sources.map(s => s.code), '打包清单与源清单的场景编号或顺序不符')
 const staticFiles = ['favicon.png', '_headers', 'third-party.txt']
 const files = new Set(['index.html', ...staticFiles])
 for (const scene of catalog) {
@@ -117,11 +120,18 @@ for (const scene of catalog) {
   assert.equal(size, scene.size)
   assert.equal(hash.digest('hex'), scene.sha256)
   const gltf = JSON.parse(json.toString('utf8'))
+  assert.deepEqual(scene.camera, await loadCamera(scene.code), '默认机位已更新，请重新打包场景 ' + scene.code)
+  assert.equal(gltf.scenes?.length, 1, 'GLB 场景数异常 ' + scene.code)
+  const root = gltf.scenes[gltf.scene ?? 0]
+  assert(root && (root.name === undefined || root.name === scene.code), 'GLB 场景编号不匹配 ' + scene.code)
+  for (const asset of [...(gltf.buffers ?? []), ...(gltf.images ?? [])]) {
+    assert(!asset.uri || asset.uri.startsWith('data:'), 'GLB 引用了外部资源 ' + scene.code)
+  }
   if (scene.code === '11') {
     const sky = gltf.images?.[gltf.scenes[gltf.scene].extras?.sky]
     assert(sky?.mimeType === 'image/jpeg' && gltf.bufferViews[sky.bufferView], '场景 11 缺少内嵌天空贴图')
   }
   assert(!Object.hasOwn(gltf.asset.extras ?? {}, 'views'), '仍包含旧投影数据 ' + scene.code)
-  console.log(scene.id, '图库与 GLB 分片还原校验通过')
+  console.log('场景', scene.code, '图库与 GLB 分片还原校验通过')
 }
 console.log('dist 共', count, '个文件，最大', (max / 1048576).toFixed(2), 'MiB')

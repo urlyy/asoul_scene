@@ -21,6 +21,14 @@ const setup = {
   16: () => import('./lobby.js'),
   19: () => import('./windowRoom.js'),
   20: () => import('./bar.js'),
+  22: () => import('./terrace.js'),
+  23: () => import('./undersea.js'),
+  24: () => import('./zhijiang.js'),
+  25: () => import('./moongate.js'),
+  27: () => import('./gunshot.js'),
+  28: () => import('./swing.js'),
+  29: () => import('./mirror.js'),
+  30: () => import('./summer.js'),
 }
 
 // Start independent requests during model transfer. The normal setup calls
@@ -44,23 +52,17 @@ function lighting(world, preset) {
 
 function supportsReversedDepth(gl) {
   if (!gl.getExtension('EXT_clip_control') || !gl.getExtension('EXT_color_buffer_float')) return false
-  // Drivers round sample counts up. Both attachments must round to the
-  // same count or the multisampled framebuffer will be incomplete.
-  function samples(format) {
-    const counts = gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)
-    return Math.min(...(counts ?? []).filter(n => n >= sceneSamples))
-  }
-  const depth = samples(gl.DEPTH_COMPONENT32F)
-  return Number.isFinite(depth) && depth === samples(gl.RGBA16F)
+  // Prefer the floating-point depth attachment when it preserves coverage.
+  return sceneSamples(gl, true) >= sceneSamples(gl)
 }
 
-function createRenderer(canvas, bloom, auxiliaryCamera) {
-  // With HDR, geometry already gets MSAA and depth in the scene target.
-  // The canvas receives a single full-screen triangle with no edges to smooth.
+function createRenderer(canvas, bloom, auxiliaryCamera, offscreen) {
+  // HDR, refraction and depth of field use a multisampled scene target.
+  // Only the final full-screen pass needs to draw directly to the canvas.
   const context = (element, direct) => element.getContext('webgl2', {
     antialias: direct, depth: direct, alpha: false, powerPreference: 'high-performance',
   })
-  let gl = context(canvas, !bloom)
+  let gl = context(canvas, !bloom && !offscreen)
   if (bloom && !gl?.getExtension('EXT_color_buffer_float')) {
     // Context attributes are immutable. Restore native MSAA and depth for
     // direct rendering when this device cannot allocate the HDR target.
@@ -86,8 +88,12 @@ export async function createViewer(element, scene, buffer, { calibration = false
   const cache = readBounds(model, bounds?.data)
   const bloom = await applyLighting(model, scene)
   signal?.throwIfAborted()
-  const auxiliaryCamera = scene.code === '11' || scene.code === '6' || model.scene.userData.relight
-  const renderer = createRenderer(element, bloom, auxiliaryCamera)
+  const extras = await setup[scene.code]?.()
+  signal?.throwIfAborted()
+  const planarReflection = ['11', '24', '25', '27', '29'].includes(scene.code)
+  const auxiliaryCamera = planarReflection || scene.code === '6' || model.scene.userData.relight
+  const offscreen = Boolean(extras?.setupUndersea || extras?.createCoastLens)
+  const renderer = createRenderer(element, bloom, auxiliaryCamera, offscreen)
   const canvas = renderer.domElement
   const gl = renderer.getContext()
   const queue = createFrameQueue(gl)
@@ -98,8 +104,6 @@ export async function createViewer(element, scene, buffer, { calibration = false
   world.add(model.scene)
   if (model.scene.userData.relight) (await import('./relight.js')).relight(model.scene, renderer)
   signal?.throwIfAborted()
-  const extras = await setup[scene.code]?.()
-  signal?.throwIfAborted()
   extras?.setupStreet?.(model)
   extras?.setupLounge?.(model)
   extras?.setupCamp?.(model)
@@ -107,18 +111,28 @@ export async function createViewer(element, scene, buffer, { calibration = false
   if (extras?.setupLobby) await extras.setupLobby(model, world, renderer)
   extras?.setupWindowRoom?.(model)
   extras?.setupBar?.(model)
+  extras?.setupTerrace?.(model, world, renderer, scene.far)
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
   model.scene.traverse(node => {
     if (node.material?.map && !node.material.userData.surface) node.material.map.anisotropy = maxAnisotropy
   })
   if (extras?.setupPond) await extras.setupPond(model, world, renderer)
-  const shore = extras?.setupShore?.(model)
+  const stageFloor = extras?.setupGunshot?.(model, renderer)
+  const lake = extras?.setupMirror?.(model, renderer)
+  const undersea = extras?.setupUndersea?.(model, world, renderer)
+  const lensPass = undersea ?? extras?.createCoastLens?.(renderer, world)
+  const animate = extras?.setupShore?.(model) ?? undersea?.animate
+    ?? extras?.setupMoongate?.(model, world, renderer)
+    ?? extras?.setupStation?.(model, world, renderer)
+    ?? extras?.setupSwing?.(model, world, renderer)
+    ?? lake?.animate
+    ?? extras?.setupSummer?.(model)
   if (!calibration) await applyIrradiance(model.scene, scene.code)
   signal?.throwIfAborted()
-  stabilizeEdges(model, scene.code)
+  stabilizeEdges(model)
   extras?.setupGlobes?.(model.scene, world, renderer, scene.far)
   // Keep the reflection camera and animated shoreline out of static range tests.
-  const cull = scene.code === '11' ? null : createCuller(model.scene, {
+  const cull = planarReflection ? null : createCuller(model.scene, {
     cache,
     split: splitScene(scene.code),
     // The stadium's dense foliage gained no sustained FPS from extra runs.
@@ -128,7 +142,9 @@ export async function createViewer(element, scene, buffer, { calibration = false
   const initial = scene.camera
   const camera = new PerspectiveCamera(initial.fov, reference, scene.near ?? .015, scene.far ?? 1000)
   const composer = bloom && createBloom(renderer, world, camera, scene.code)
-  const accumulation = createAccumulation(renderer, world, camera, composer)
+  // Refinement renders the raw world. It would replace the lens image
+  // when the animated water goes out of view and the camera stops.
+  const accumulation = lensPass ? null : createAccumulation(renderer, world, camera, composer)
   camera.rotation.order = 'YXZ'
   const direction = new Vector3()
   const startLens = 18 / (reference * Math.tan(MathUtils.degToRad(initial.fov / 2)))
@@ -154,15 +170,20 @@ export async function createViewer(element, scene, buffer, { calibration = false
   }
 
   function resize() {
-    // On small viewports the tile edges, LED strips and pitch markings drop
-    // below a pixel in width. Cap extra sampling at a 2560px long side.
+    // Subpixel lettering, foliage, slim rails and lights can flicker during
+    // movement, before the stationary accumulation pass can help.
     const extent = Math.max(innerWidth, innerHeight)
-    const fineLines = ['2', '5', '8', '12', '15', '18'].includes(scene.code)
-    const ratio = fineLines ? Math.max(devicePixelRatio, 2560 / extent) : devicePixelRatio
+    const fineLines = ['1', '2', '3', '5', '6', '7', '8', '9', '11', '12', '13', '14',
+      '15', '16', '17', '18', '19', '20', '22', '23', '24', '25', '26', '27', '28', '29', '30'].includes(scene.code)
+    // The mirror lake's first reeds are only a couple of pixels across.
+    const target = scene.code === '29' ? 3200 : 2560
+    const ratio = fineLines ? Math.max(devicePixelRatio, target / extent) : devicePixelRatio
     const scale = Math.min(ratio, 2, 3840 / extent)
     width = Math.max(1, Math.round(innerWidth * scale))
     height = Math.max(1, Math.round(innerHeight * scale))
     renderer.setSize(width, height, false)
+    stageFloor?.resize(width, height)
+    lake?.resize(width, height)
     if (composer) composer.setSize(width, height)
     projection()
   }
@@ -195,14 +216,16 @@ export async function createViewer(element, scene, buffer, { calibration = false
   function render() {
     // Leave dirty set while the GPU is busy so the latest input wins.
     if (gl.isContextLost() || !queue.canDraw(dirty, performance.now())) return
-    if (shore ? !shore(camera, dirty) : !dirty) {
-      if (dirty || !accumulation.refine()) return
+    if (animate ? !animate(camera, dirty) : !dirty) {
+      if (dirty || !accumulation?.refine()) return
     } else {
       if (dirty) cull?.(camera, width, height)
-      if (composer) composer.render()
+      if (lensPass) lensPass.render(camera)
+      else if (composer) composer.render()
       else renderer.render(world, camera)
       // Animated shoreline samples must stay separate from static samples.
-      accumulation.begin(!dirty)
+      if (lensPass) canvas.toggleAttribute('data-resolved', true)
+      else accumulation.begin(!dirty)
       dirty = false
     }
     queue.submitted(performance.now())
@@ -213,6 +236,9 @@ export async function createViewer(element, scene, buffer, { calibration = false
   reset()
   function dispose() {
     queue.dispose()
+    lensPass?.dispose()
+    stageFloor?.dispose()
+    lake?.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
   }

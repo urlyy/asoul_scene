@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { preview } from 'vite'
 import { maxFrameDeltaMs } from '../src/controls.js'
 import { launchBrowser } from './browser.mjs'
+import { loadCamera, loadCatalog } from './catalog.mjs'
 
 const out = fileURLToPath(new URL('../.work/checks/', import.meta.url))
 const viewport = { width: 1280, height: 720 }
@@ -154,8 +155,7 @@ async function explore(page, result, initial) {
     }), { ms: duration, cap: maxFrameDeltaMs })
     await page.keyboard.up(key)
   }
-  const path = new URL('../models/' + result.code + '.json', import.meta.url)
-  const { camera } = JSON.parse(await readFile(path, 'utf8'))
+  const camera = await loadCamera(result.code)
   const dy = Math.round(16 * viewport.height / camera.fov)
   await page.mouse.move(640, 360)
   await page.mouse.down()
@@ -167,6 +167,21 @@ async function explore(page, result, initial) {
   result.exploreReset = difference(initial, await snapshot(page))
   assert(result.explore > .1, '侧移、前进和仰拍没有改变画面')
   assert(result.exploreReset < .5, '仰拍后未恢复初始机位')
+}
+
+// Observe the actual perspective camera via Three's devtools event. Read
+// after rendering so a nested reflection or a subpixel tap cannot win.
+function observeCamera() {
+  window.__THREE_DEVTOOLS__ = new EventTarget()
+  window.__THREE_DEVTOOLS__.addEventListener('observe', ({ detail: renderer }) => {
+    if (!renderer.isWebGLRenderer) return
+    const render = renderer.render
+    renderer.render = function (scene, camera) {
+      const value = render.apply(this, arguments)
+      if (scene.isScene && camera.isPerspectiveCamera) window.albumCamera = camera
+      return value
+    }
+  })
 }
 
 async function controls(page, result) {
@@ -184,19 +199,43 @@ async function controls(page, result) {
   await page.keyboard.press('h')
   assert(await ui.isHidden() && await back.isHidden(), 'H 未隐藏全部界面')
   const initial = await snapshot(page, result.code + '-initial.jpg')
+  const pose = () => page.evaluate(() => {
+    const camera = window.albumCamera
+    return {
+      position: camera.position.toArray(), rotation: camera.quaternion.toArray(),
+      projection: camera.projectionMatrix.toArray(),
+    }
+  })
+  const start = await pose()
+  assert.deepEqual(start.position, (await loadCamera(result.code)).position, '初始位置与默认机位不符')
+  const animated = ['5', '23', '24', '25', '28', '29', '30'].includes(result.code)
+  if (animated) {
+    await page.waitForTimeout(300)
+    result.animation = difference(initial, await snapshot(page))
+    assert.deepEqual(await pose(), start, '动画播放时相机发生偏移')
+    assert(result.animation > 0, '静止机位下没有检测到动画')
+  }
   if (['2', '13'].includes(result.code)) await explore(page, result, initial)
   await page.mouse.move(640, 360)
   await page.mouse.down()
   await page.mouse.move(475, 416, { steps: 3 })
   await page.mouse.up()
   const dragged = await snapshot(page)
+  const rotated = await pose()
+  assert.notDeepEqual(rotated.rotation, start.rotation, '拖动未改变朝向')
   await page.keyboard.down('w')
   await page.waitForTimeout(360)
   await frames(page)
   await page.keyboard.up('w')
   const moved = await snapshot(page, result.code + '-moved.jpg')
+  assert.notDeepEqual((await pose()).position, rotated.position, '前进未改变位置')
+  await page.mouse.wheel(0, -180)
+  await frames(page)
+  assert.notDeepEqual((await pose()).projection, start.projection, '滚轮未改变焦距')
   await page.keyboard.press('r')
-  const reset = await snapshot(page)
+  const reset = await snapshot(page, result.code + '-reset.jpg')
+  assert.deepEqual(await pose(), start, '复位后位置、朝向或投影矩阵不一致')
+  result.cameraReset = true
   result.drag = difference(initial, dragged)
   result.move = difference(dragged, moved)
   result.reset = difference(initial, reset)
@@ -208,7 +247,10 @@ async function controls(page, result) {
   assert(returned.includes(result.url), '相册中找不到刚刚访问的场景')
   assert(result.drag > .1, '拖动没有改变画面')
   assert(result.move > .1, '前进没有改变画面')
-  assert(result.reset < .5, '复位后画面与初始机位不符')
+  // Water and other animation continue across R. Keep the static pixel
+  // check, and require a return towards the initial view for live scenes.
+  assert(result.reset < (animated ? Math.min(result.drag, difference(initial, moved)) : .5),
+    '复位后画面与初始机位不符')
 }
 
 const browser = await launchBrowser()
@@ -232,8 +274,9 @@ async function check(result, run) {
     if (msg.type() === 'error') result.errors.push(msg.text().slice(0, 800))
   })
   try {
+    if (run === controls) await page.addInitScript(observeCamera)
     await page.goto(result.url, { waitUntil: 'domcontentloaded' })
-    return await run(page)
+    return await run(page, result)
   } catch (error) {
     result.errors.push(error.message)
     await page.screenshot({ path: join(out, result.code + '-failure.jpg'), timeout: 3000 }).catch(() => {})
@@ -272,6 +315,7 @@ try {
     assert(urls.every(url => new URL(url).origin === base.origin), '场景链接指向其他站点')
     assert(codes.every(code => /^[1-9][0-9]*$/.test(code ?? '')), '相册场景编号不正确')
     assert.equal(new Set(codes).size, urls.length, '场景编号重复')
+    assert.deepEqual(codes, (await loadCatalog()).map(scene => scene.code), '相册与源清单的场景编号或顺序不符')
     return urls
   })
   if (links) {
@@ -282,7 +326,7 @@ try {
   for (const url of links ?? []) {
     const result = { code: new URL(url).searchParams.get('scene'), url }
     report.scenes.push(result)
-    await check(result, page => controls(page, result))
+    await check(result, controls)
   }
   console.log('场景通过', report.scenes.filter(scene => scene.ok).length + '/' + report.scenes.length,
     '相册三维请求', report.albumModelRequests.length, join(out, 'report.json'))

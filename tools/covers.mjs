@@ -1,5 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { loadCatalog, selectScenes } from './catalog.mjs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { loadCamera, loadCatalog, selectScenes } from './catalog.mjs'
 import { openScene, sampleScenes } from './sample.mjs'
 
 const scenes = await loadCatalog()
@@ -12,7 +12,7 @@ async function capture(page, scene, base) {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
-  const { camera } = JSON.parse(await readFile('models/' + code + '.json', 'utf8'))
+  const camera = await loadCamera(code)
   await openScene(page, base, { ...scene, camera })
   await page.evaluate(pose => window.setPose(pose), camera)
   await page.waitForSelector('canvas[data-resolved]', { timeout: 90000 })

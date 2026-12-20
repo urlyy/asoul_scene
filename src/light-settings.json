@@ -19,5 +19,9 @@
   "18": {"glare": [{"threshold": 0.63, "smoothness": 0.14, "strength": 0.415, "size": 0.66, "saturation": 1.04}, {"threshold": 0.76, "smoothness": 0.1, "strength": 0.31, "size": 0.36, "saturation": 1.0}]},
   "19": {"glare": [{"threshold": 0.28, "smoothness": 0.21, "strength": 0.65, "size": 0.64, "saturation": 1.0}]},
   "20": {"saturation": 0.959, "value": 0.991, "glare": [{"threshold": 0.55, "smoothness": 0.1, "strength": 0.16, "size": 0.242, "saturation": 1.0}], "lift": [0.0035, 0.0032, 0.00695]},
-  "21": {"glare": [{"threshold": 0.31, "smoothness": 0.1, "strength": 1.12, "size": 0.1, "saturation": 1.0}, {"threshold": 0.31, "smoothness": 0.1, "strength": 1.24, "size": 0.23, "saturation": 1.0}]}
+  "21": {"glare": [{"threshold": 0.31, "smoothness": 0.1, "strength": 1.12, "size": 0.1, "saturation": 1.0}, {"threshold": 0.31, "smoothness": 0.1, "strength": 1.24, "size": 0.23, "saturation": 1.0}]},
+  "22": {"glare": [{"threshold": 0.95, "smoothness": 0.085, "strength": 1.45, "size": 0.39, "saturation": 1.0}]},
+  "25": {"glare": [{"threshold": 0.95, "smoothness": 0.14, "strength": 1.77, "size": 0.43, "saturation": 0.94}]},
+  "26": {"glare": [{"threshold": 0.96, "smoothness": 0.13, "strength": 1.87, "size": 0.53, "saturation": 1.37}]},
+  "27": {"glare": [{"threshold": 0.55, "smoothness": 0.12, "strength": 2.2, "size": 0.36, "saturation": 1.2}]}
 }

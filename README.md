@@ -4,29 +4,29 @@
 
 <h1 align="center">asoul_scene</h1>
 
-<p align="center">在3D场景里自由取景，或直接下载背景图。</p>
+<p align="center">在三维场景里自由取景，或直接下载背景图。</p>
 
 <p align="center">
   <a href="https://asoul-scene.pages.dev/"><strong>打开枝江直播场景</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/urlyy/asoul_scene/releases/tag/1.0.0">下载Blender工程</a>
+  <a href="https://github.com/urlyy/asoul_scene/releases/tag/1.0.0">下载 1.0.0 版 Blender 工程</a>
 </p>
 
 <p align="center">
   <a href="https://asoul-scene.pages.dev/?scene=17">
-    <img src="public/stills/17.jpg" width="100%" alt="点击进入场景 17 · 暖灯下的沙发、格纹抱枕和兔子玩偶">
+    <img src="public/stills/17.jpg" width="100%" alt="点击进入场景 17">
   </a>
 </p>
 
 ## 下载背景图
 
-打开[枝江直播场景](https://asoul-scene.pages.dev/)，在「截图图库」里点开缩略图，点击右上角的「下载原图」。按 <kbd>←</kbd> <kbd>→</kbd> 切换图片，点击图片周围的黑色空白或按 <kbd>Esc</kbd> 关闭。
+打开[枝江直播场景](https://asoul-scene.pages.dev/)，在「截图图库」里点开缩略图，点击右上角的「下载原图」即可保存 2560 × 1440 的 JPEG。按 <kbd>←</kbd> <kbd>→</kbd> 切换图片，点击图片周围的空白或按 <kbd>Esc</kbd> 关闭。
 
-场景由AI根据录播片段生成，细节可能与枝江原模型有差异。
+本仓库收录场景 1–30。场景由 AI 根据录播片段重建，细节可能与原模型有差异。
 
 ## 漫游与截图
 
-想自己取景，点击「三维场景」中的卡片。网页只在进入场景时下载对应的模型。复制地址栏里的链接就能分享这个场景，例如 `/?scene=13`。
+想自己取景，点击「三维场景」中的卡片。网页只在进入场景时下载对应的模型。复制地址栏里的链接就能分享这个场景，例如 [场景 13](https://asoul-scene.pages.dev/?scene=13)。对方打开链接时会看到默认机位。
 
 按 <kbd>F</kbd> 全屏，再按 <kbd>H</kbd> 隐藏界面和指针。调好角度后，等画面边缘变清晰，再用系统截图工具保存。
 
@@ -46,8 +46,27 @@
 
 镜头能穿墙。迷路时按 <kbd>R</kbd> 恢复初始位置、朝向和焦距。想换场景，点击左上角的「返回」。如果界面已隐藏，先按 <kbd>H</kbd> 显示界面。
 
-建议使用支持WebGL 2和流式解压的桌面版Chrome或Edge。手机和平板可以浏览首页和截图图库。进入三维场景时会显示电脑访问提示，点击「返回」即可回到首页。
+建议使用支持 WebGL 2 和流式解压的桌面版 Chrome 或 Edge。手机和平板可以浏览首页和截图图库。进入三维场景时会显示电脑访问提示，点击「返回」即可回到首页。
 
-## 其他
+## 项目资源
 
-[开发与部署指南](tools/README.md) · [预览与性能测试](tools/README.md#预览与性能测试) · [添加场景](tools/README.md#添加场景) · [从Blender更新模型](tools/README.md#从blender更新模型) · [第三方依赖许可](public/third-party.txt)
+| 目录 | 内容 |
+| --- | --- |
+| [models](models) | [场景清单](models/scenes.json)、按编号配对的 GLB 模型与默认机位 JSON |
+| [public/covers](public/covers) | 三维场景卡片的网页实拍封面 |
+| [public/stills](public/stills) | 截图图库的原图和缩略图 |
+| [src](src) | 相册、漫游控制、光照与各场景的网页效果 |
+| [tools](tools/README.md) | 模型生成、导出、截图、测试和部署指南 |
+
+## 本地开发
+
+在仓库根目录使用 Node.js 22.19.0 或更高版本和 npm。网页直接使用仓库中的模型和图片，无需安装 Blender。
+
+```sh
+npm ci
+npm test
+```
+
+只改一个场景时，运行 `npm run inspect:scene -- 25` 可直接检查场景 25 的模型并保存多角度截图。需要本机安装 Chrome、Edge 或 Playwright Chromium。运行 `npm run dev` 启动完整网站，或用 `npm run build` 生成 `dist/`，这两条命令都会先打包全部场景。
+
+[预览与性能测试](tools/README.md#预览与性能测试) · [添加场景](tools/README.md#添加场景) · [更新模型](tools/README.md#更新模型) · [构建和部署](tools/README.md#构建和部署) · [第三方依赖许可](public/third-party.txt)
