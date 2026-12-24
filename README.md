@@ -70,3 +70,15 @@ npm test
 只改一个场景时，运行 `npm run inspect:scene -- 25` 可直接检查场景 25 的模型并保存多角度截图。需要本机安装 Chrome、Edge 或 Playwright Chromium。运行 `npm run dev` 启动完整网站，或用 `npm run build` 生成 `dist/`，这两条命令都会先打包全部场景。
 
 [预览与性能测试](tools/README.md#预览与性能测试) · [添加场景](tools/README.md#添加场景) · [更新模型](tools/README.md#更新模型) · [构建和部署](tools/README.md#构建和部署) · [第三方依赖许可](public/third-party.txt)
+
+## 许可证
+
+本项目是非官方粉丝二次创作，与 A-SOUL 官方无隶属或合作关系。
+
+- **代码与技术文档**采用 [MIT 许可证](LICENSE)，包括网页源码、构建脚本和开发工具。
+- **原创美术资源**采用 [CC BY-NC-SA 4.0](LICENSE-ASSETS)，仅限作者原创且有权授权的部分，包括 GLB 模型、贴图及随项目发布的 Blender 工程中的原创内容。这些资源不适用 MIT 许可证。使用时须遵守[署名、非商业性使用和相同方式共享等条款](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)。
+- **第三方内容**的权利归各自权利人所有，包括 A-SOUL 相关名称、标识、原始场景设计、原片截图及其他第三方素材。即使嵌入模型或工程，这些内容也不在上述授权范围内。第三方依赖遵循[各自的许可证](public/third-party.txt)。
+
+分享原创美术资源时，可参考以下署名。如有修改，请注明改动并保留已有的修改说明。
+
+> [A-SOUL 三维相册](https://github.com/urlyy/asoul_scene) · © 2026 urlyy · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
