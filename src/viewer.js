@@ -28,6 +28,7 @@ const setup = {
   28: () => import('./swing.js'),
   29: () => import('./mirror.js'),
   30: () => import('./summer.js'),
+  32: () => import('./scene32.js'),
 }
 
 // Start independent requests during model transfer. The normal setup calls
@@ -133,6 +134,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
     ?? extras?.setupSwing?.(model, world, renderer)
     ?? lake?.animate
     ?? extras?.setupSummer?.(model)
+    ?? extras?.setup32?.(model, world, renderer, signal)
   if (!calibration) await applyIrradiance(model.scene, scene.code)
   signal?.throwIfAborted()
   stabilizeEdges(model)
@@ -180,7 +182,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
     // movement, before the stationary accumulation pass can help.
     const extent = Math.max(innerWidth, innerHeight)
     const fineLines = ['1', '2', '3', '5', '6', '7', '8', '9', '11', '12', '13', '14',
-      '15', '16', '17', '18', '19', '20', '22', '23', '24', '25', '26', '27', '28', '29', '30'].includes(scene.code)
+      '15', '16', '17', '18', '19', '20', '22', '23', '24', '25', '26', '27', '28', '29', '30', '32'].includes(scene.code)
     // The mirror lake's first reeds are only a couple of pixels across.
     const target = scene.code === '29' ? 3200 : 2560
     const ratio = fineLines ? Math.max(devicePixelRatio, target / extent) : devicePixelRatio

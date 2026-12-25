@@ -258,5 +258,13 @@
     "background": "#836883",
     "near": 0.012,
     "far": 75
+  },
+  {
+    "id": "32",
+    "code": "32",
+    "speed": 1.65,
+    "background": "#fffaf5",
+    "near": 0.012,
+    "far": 150
   }
 ]
