@@ -112,7 +112,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
   if (model.scene.userData.relight) (await import('./relight.js')).relight(model.scene, renderer)
   signal?.throwIfAborted()
   extras?.setupStreet?.(model)
-  extras?.setupLounge?.(model)
+  const lounge = extras?.setupLounge?.(model)
   extras?.setupCamp?.(model)
   extras?.setupTrees?.(model)
   if (extras?.setupLobby) await extras.setupLobby(model, world, renderer)
@@ -129,6 +129,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
   const undersea = extras?.setupUndersea?.(model, world, renderer)
   const lensPass = undersea ?? extras?.createCoastLens?.(renderer, world)
   const animate = extras?.setupShore?.(model) ?? undersea?.animate
+    ?? lounge
     ?? extras?.setupMoongate?.(model, world, renderer)
     ?? extras?.setupStation?.(model, world, renderer)
     ?? extras?.setupSwing?.(model, world, renderer)
@@ -184,7 +185,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
     const fineLines = ['1', '2', '3', '5', '6', '7', '8', '9', '11', '12', '13', '14',
       '15', '16', '17', '18', '19', '20', '22', '23', '24', '25', '26', '27', '28', '29', '30', '32'].includes(scene.code)
     // The mirror lake's first reeds are only a couple of pixels across.
-    const target = scene.code === '29' ? 3200 : 2560
+    const target = ['12', '29'].includes(scene.code) ? 3200 : 2560
     const ratio = fineLines ? Math.max(devicePixelRatio, target / extent) : devicePixelRatio
     const scale = Math.min(ratio, 2, 3840 / extent)
     width = Math.max(1, Math.round(innerWidth * scale))

@@ -470,7 +470,8 @@ def convert(id_, stem):
     for (name,mask), fname in images.items():
         # Scene 4's small stars share the panoramic backdrop. Keep their soft cores
         # visible after mipmapping the wide cylinder in the browser.
-        limit = 4096 if (stem == '4' and name == '夜空与松林') or stem == '21' else 2048
+        limit = 4096 if (stem == '4' and name == '夜空与松林') or stem == '21' or (
+            stem == '12' and name in ('12 · 天穹','12 · 白蜡木甲板')) else 2048
         image = bpy.data.images[name]
         write_texture(image,folder/fname,mask,limit,linear=stem=='19' and image.colorspace_settings.name=='Non-Color')
     if surface.blocks:
