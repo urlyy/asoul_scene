@@ -10,7 +10,7 @@ export function setupBar(model) {
       material.onBeforeCompile = lightBar
     } else if (material.map && !material.transparent) {
       // Painted glass receives cool sky light through the blue rose pattern.
-      material.color.multiplyScalar(1.045)
+      material.color.multiplyScalar(.98)
     }
   })
 }
@@ -76,82 +76,103 @@ function lightBar(shader) {
     float x = abs(p.x);
     vec3 c = outgoingLight;
     float peak = max(max(c.r, c.g), c.b);
-    float shade = 1. - smoothstep(.04, .45, peak);
     float height = p.y;
+    vec3 lit = c * 1.14;
     float grain = p.x * 127. + .39 * sin(p.y * 5. + p.x * 7.) + 1.6 * sin(p.x * 36.);
     float weave = 1. + (.12 * sin(grain) + .08 * sin(grain * 2.3) + .047 * sin(grain * .41)) *
                         (1. - smoothstep(1., 3., fwidth(grain)));
-    vec3 lit = c * 1.16;
-    // The fine inlaid joints receive light reflected by the maple floor.
-    if (height < 0. && height > -.05) lit += vec3(.096,.031,.011) * shade;
-    if (height > .003) {
-      vec3 ambient = c * 1.21 + vec3(.008,.003,.003) * shade;
-      lit = ambient;
-      // Keep the cornice above the panels separate from the pilaster tips.
+    float fleck = p.z * 313. + 1.15 * sin(p.z * 24. + p.x * 1.4) + .8 * sin(p.z * 73.);
+    float fiber = (1. - smoothstep(.85, 3.5, fwidth(fleck))) *
+                  (.14 * sin(fleck) + .09 * sin(fleck * .46) + .07 * sin(fleck * 1.57));
+    if (height < .0006) {
+      // Horizontal wax streaks across the boards. Suppress subpixel grain at grazing angles.
+      lit *= vec3(1.24,1.06,.91) * (1. + fiber);
+      if (height < 0. && height > -.05) lit += vec3(.009,.003,.001);
+    } else if (height > .003) {
       float trimTop = p.z < -2.54 ? 3.046 : 3.17;
       if (p.z >= -2.661 && p.z < -2.44 && height >= 2.018 && height < trimTop && x < 3.15) {
-        lit = mix(woodRelief(p), ambient, smoothstep(trimTop - .085, trimTop, height));
-      } else if (height > 3.39 && p.z > -4.2) {
-        // Honey diffusers above both ends of the upper liquor cabinet.
-        vec2 diffuser = (vec2(x,height) - vec2(2.2,5.9)) * vec2(.8,.55);
-        float warm = exp(-dot(diffuser,diffuser));
-        lit = c * (1.36 + .18 * warm) + vec3(.019,.009,.006) * shade;
-        float rim = (1. - smoothstep(.045,.055,abs(height - 3.86))) *
-                    (1. - smoothstep(3.34,3.42,abs(p.x + .1)));
-        lit += vec3(.066,.046,.020) * rim * (1. - smoothstep(.56,.65,abs(p.z + .72)));
-      } else if (height > 3.0 && height <= 3.39) {
-        float edge = smoothstep(1.08, 1.3, p.z) * (1. - smoothstep(1.45,1.65,p.z));
-        vec3 fascia = c * 1.38 + mix(vec3(.012,.006,.004), vec3(.038,.022,.019), edge) * shade;
-        lit = mix(ambient, fascia, smoothstep(3.,3.13,height));
-      } else if (p.z > -2.49 && height < 3.) {
-        if (x > 3.76) {
-          // Timber behind the banquettes, brighter under the right sconce.
-          float bounce = mix(.011,.046,smoothstep(-4.7,4.7,p.x));
-          float timber = 1. - smoothstep(1.17,1.32,height);
-          float seat = smoothstep(.55,.9, c.g / max(c.r,.001));
-          vec3 amber = mix(vec3(1.,.31,.18), vec3(.47,.29,.05), seat);
-          float grainLight = mix(1., weave, timber * (1. - seat));
-          vec3 panel = c * 1.49 + amber * bounce * (.45 + .55 * timber) * shade * grainLight;
-          float side = smoothstep(3.76,4.13,x) * (1. - smoothstep(2.82,3.,height));
-          lit = mix(ambient, panel, side * smoothstep(-2.49,-2.17,p.z));
-        } else if (height < 1.025 && p.z > -.74 && p.z < .82) {
-          // The counter panels are recessed behind the stiles and lip.
-          float panels = 1. - smoothstep(.0005,.0018,abs(p.z + .009));
-          float key = 1. - smoothstep(-.6, 3.1, p.x);
-          float frame = smoothstep(.02,.25,height) * (1.-smoothstep(.83,.98,height));
-          lit = c * 1.48 + vec3(.014,.005,.003) * shade * (.4 + .6 * frame);
-          lit += panels * vec3(.064,.024,.014) * (.13 + .87 * key) * weave;
-        } else if (p.x > 2.14 && p.x < 3.01 && height < 1.55 && height > 1.13 && p.z > -.56) {
-          // Red enamel still carries a cool varnish highlight.
-          lit = c * 1.66 + vec3(.068,.014,.018) * shade;
-        } else if (p.z < -1.33 && height < 2.3) {
-          lit = c * 1.28 + vec3(.020,.007,.003) * shade;
-          // Warm spill from the name plates fades towards the lower shelves.
-          float light = 1. - smoothstep(.10,.43,abs(height - 1.83));
-          lit += vec3(.023,.014,.006) * light * shade;
-          if (height > 1.701 && height < 1.953 && x < 3.198) {
-            float relief = .7 + .3 * smoothstep(1.70,1.78,height) * (1. - smoothstep(1.89,1.952,height));
-            float front = 1. - smoothstep(.0001,.003,abs(p.z + 1.627));
-            lit = mix(lit, vec3(.154,.053,.032) * weave * relief, front);
-          }
-          // Oak casks, with alternating vertical and horizontal staves.
-          float shelf = p.x < 0. ? p.x + 3.223 : p.x;
-          if (height >= 1.979 && height < 2.265 && p.z > -1.97 && p.z < -1.66 &&
-              (abs(shelf - .181) < .128 || (shelf > .746 && shelf < 1.335))) {
-            float across = shelf > 1. ? height : p.x;
-            float grainLine = sin(across * 347. + .36 * sin(p.y * 21.));
-            float oak = smoothstep(.08,.24,c.r);
-            lit *= 1. + oak * (.22 + .1 * grainLine);
-          }
-        } else if (p.z > -.668 && p.z < -.509 && height > 2.161 && height < 2.291) {
-          // Soft rectangular reflections in the four silver bell shades.
-          float bulb = p.x < -2. ? -3.579 : p.x < 0. ? -.734 : p.x < 2. ? 1.391 : 3.381;
-          float glint = 1. - smoothstep(.009,.032,abs(p.x - bulb + .006));
-          glint *= 1. - smoothstep(.017,.042,abs(height - 2.222));
-          lit += vec3(.28,.235,.207) * glint;
+        lit = mix(woodRelief(p) * vec3(.46,.41,.39), lit, smoothstep(trimTop - .085, trimTop, height));
+      } else if (height > 3.17 && p.z > -4.2) {
+        // The two hanging shades sit in front of the timber, clear of the shelf.
+        // Recover the hot centre lost in the diffuse atlas only inside the glass.
+        vec3 lamp = p.x < 0. ? vec3(-2.25635,5.97009,-1.654) : vec3(2.19667,5.98029,-1.654);
+        vec3 local = p - lamp;
+        float r = length(local.xz);
+        float along = abs(local.y);
+        float shade = (1. - smoothstep(.149,.155,r)) * (1. - smoothstep(.216,.249,along));
+        float core = 1. - smoothstep(.018,.238,abs(local.y+.03));
+        vec3 amber = vec3(1.58,.59,.072) + vec3(4.6,3.50,1.22)*core*core;
+        // Reflected light tapers across the woodwork, strongest on the right.
+        float shelf = smoothstep(4.45,5.42,height) * (1. - smoothstep(6.48,7.51,height));
+        shelf *= smoothstep(.47,1.81,-p.z) * (1. - smoothstep(2.21,3.42,x));
+        float spill = exp(-1.48*dot(local,local));
+        float side = smoothstep(2.60,3.47,p.x) * smoothstep(4.18,5.14,height);
+        float bounce = (.29 + .11*smoothstep(-1.,1.6,p.x)) * shelf + .38*side;
+        lit *= 1. + bounce * vec3(1.,.91,.75);
+        lit += vec3(.037,.017,.006)*shelf + vec3(.012,.006,.003)*side;
+        lit += vec3(.138,.064,.012)*spill;
+        lit = mix(lit,amber,shade);
+        float wood = smoothstep(.085,.29,c.r-c.b) * (1.-smoothstep(.38,.81,peak));
+        lit *= 1. + .39 * wood * (weave - 1.);
+        if (p.z > 1.18 && p.z < 1.51 && height < 4.24 && x < 5.3) lit *= .57;
+      } else if (p.z < -1.32 && p.z > -2.33 && height < 2.32 && x < 3.26) {
+        // The bright brass signs and the recessed bottles do not share the same light.
+        float spill = 1. - smoothstep(.06,.36,abs(height - 1.83));
+        float key = .58 + .42 * cos(1.96 * (p.x - .34));
+        lit *= vec3(1.13,1.02,.94) + vec3(.32,.19,.07) * spill * key;
+        lit *= mix(weave,1.,smoothstep(.17,.47,peak));
+        if (height > 1.701 && height < 1.953) {
+          float relief = .56 + .44 * smoothstep(1.70,1.78,height) * (1. - smoothstep(1.89,1.952,height));
+          float front = 1. - smoothstep(.0001,.003,abs(p.z + 1.627));
+          lit = mix(lit, vec3(.138,.044,.022) * weave * relief * (.61 + .39 * key), front);
         }
+        float shelf = p.x < 0. ? p.x + 3.223 : p.x;
+        if (height >= 1.979 && height < 2.265 && p.z > -1.97 && p.z < -1.66 &&
+            (abs(shelf - .181) < .128 || (shelf > .746 && shelf < 1.335))) {
+          float across = shelf > 1. ? height : p.x;
+          float grainLine = sin(across * 347. + .36 * sin(p.y * 21.));
+          lit *= 1. + smoothstep(.06,.21,c.r) * (.07 + .13 * grainLine);
+        }
+      } else if (x < 3.4 && height < 1.121 && p.z > -.74 && p.z < .82) {
+        float panels = 1. - smoothstep(.0005,.0018,abs(p.z + .009));
+        float vertical = smoothstep(.22,.27,height) * (1. - smoothstep(.81,.87,height));
+        lit *= 1. + panels * vertical * (weave - .86) * 1.4;
+        if (height > 1.04) lit *= 1. + fiber;
+        if (p.z > .22 && height > .78 && height < .88) {
+          // Soft reflections where the red leather curves over the welt.
+          float welt = 1. - smoothstep(.002,.019,abs(height - .853));
+          float seatX = p.x < -1.7 ? -2.426 : p.x < -.4 ? -1.032 : p.x < 1. ? .187 : 1.732;
+          float shine = 1. - smoothstep(.02,.21,abs(p.x - seatX + .047));
+          lit += vec3(.048,.022,.018) * welt * shine;
+        }
+      } else if (p.x > 2.13 && p.x < 3.07 && height < 1.65 && height > 1.121 && p.z > -.69 && p.z < .01) {
+        float side = 1. - smoothstep(.00025,.003,abs(abs(p.x - 2.573) - .415));
+        float red = smoothstep(.008,.04,c.r - 2. * c.g);
+        // One continuous lacquer highlight across the flat side and its bevel.
+        float edge = smoothstep(.04,.26,-p.z) * (.68 + .32 * smoothstep(1.14,1.55,height));
+        vec3 enamel = mix(vec3(.048,.002,.006), vec3(.22,.005,.016), edge);
+        lit = mix(lit, enamel, red * side);
+      } else if (p.z > -1.09 && p.z < -.50 && height > 2.145 && height < 2.295) {
+        // Each silver shade has a broad warm reflection facing the centre of the room.
+        vec2 bulb = p.x < -2. ? vec2(-3.58,-.588) : p.x < 0. ? vec2(-.747,-.793) :
+                    p.x < 2. ? vec2(1.434,-.980) : vec2(3.38,-.588);
+        vec2 radial = p.xz - bulb;
+        float r = length(radial);
+        if (r < .083) {
+          float facing = dot(radial / max(r,.001), vec2(-sign(bulb.x)*.94,.341));
+          float light = smoothstep(.57,.99,facing);
+          float roll = smoothstep(.026,.043,r) * (1. - smoothstep(2.26,2.29,height));
+          float lip = smoothstep(.073,.08,r);
+          float silver = .084 + .046 * facing + .50 * light + .22 * lip;
+          lit = mix(lit, vec3(silver) * vec3(1.,.97,.93) + vec3(.0,.0,.023), roll);
+          lit += vec3(.065,.058,.042) * lip;
+        }
+      } else if (x > 3.72 && height < 3.) {
+        float seat = smoothstep(.65,.95,c.g/max(c.r,.001)) * (1. - smoothstep(.88,1.27,c.b/max(c.g,.001)));
+        float timber = 1. - smoothstep(1.1,1.4,height);
+        lit *= mix(mix(1.,weave,timber),1.22,seat);
       }
     }
-    outgoingLight = mix(lit,c, smoothstep(.44,1.,peak));
+    outgoingLight = lit;
     #include <opaque_fragment>`)
 }
