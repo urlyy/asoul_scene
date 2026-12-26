@@ -7,6 +7,19 @@ import calciteURL from './lobby/16-calcite.png'
 import latticeURL from './lobby/16-lattice.png'
 import canopyURL from './lobby/16-canopy.png'
 
+// These maps live outside the GLB. Start them alongside the model, and
+// give the viewer the same textures without a second request or decode.
+let pendingMaps
+export function preloadMaps(signal) {
+  if (pendingMaps) return pendingMaps
+  const loader = new TextureLoader()
+  const maps = Promise.all(
+    [duskURL, calciteURL, latticeURL, canopyURL].map(url => loader.loadAsync(url)))
+  signal?.addEventListener('abort', () => { pendingMaps = undefined }, { once: true })
+  pendingMaps = maps
+  return maps
+}
+
 // The floor's top is part of the same atlas as the skyline and front desk.
 // Reuse only its two triangles for the direction-dependent stone material.
 function splitFloor(model) {
@@ -45,9 +58,9 @@ export async function setupLobby(model, world, renderer) {
       material.onBeforeCompile = windowLight
     }
   })
-  const loader = new TextureLoader()
-  const [dusk, calcite, lattice, canopy] = await Promise.all(
-    [duskURL, calciteURL, latticeURL, canopyURL].map(url => loader.loadAsync(url)))
+  const maps = preloadMaps()
+  pendingMaps = undefined
+  const [dusk, calcite, lattice, canopy] = await maps
   dusk.colorSpace = SRGBColorSpace
   calcite.wrapS = calcite.wrapT = RepeatWrapping
   // The original non-colour maps use one channel each for the stone grain,

@@ -6,7 +6,7 @@ const meshopt = 'EXT_meshopt_compression'
 const align = n => Math.ceil(n / 4) * 4
 const storage = view => view.extensions?.[meshopt] ?? view.extensions?.[gridExtension] ?? view
 
-function readGlb(bytes) {
+export function readGlb(bytes) {
   if (bytes.length < 20 || bytes.toString('ascii', 0, 4) !== 'glTF' ||
       bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length ||
       bytes.toString('ascii', 16, 20) !== 'JSON') throw new Error('GLB 2.0 文件不完整')

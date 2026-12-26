@@ -6,9 +6,8 @@ export async function openScene(page, base, scene, calibration = false) {
   await page.goto(base + 'tools/sample.html')
   await page.evaluate(async ({ scene, calibration }) => {
     const { createViewer } = await import('/src/viewer.js')
-    const response = await fetch('/models/' + scene.code + '.glb')
-    if (!response.ok) throw new Error(response.statusText)
-    window.modelBytes = await response.arrayBuffer()
+    const { loadModel } = await import('/tools/source-load.js')
+    window.modelBytes = await loadModel(scene)
     const viewer = await createViewer(document.querySelector('canvas'), scene, window.modelBytes, { calibration })
     window.sampleViewer = viewer
     window.setPose = pose => {

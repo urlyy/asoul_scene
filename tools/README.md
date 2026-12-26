@@ -1,6 +1,6 @@
 # 开发与部署
 
-[预览与性能测试](#预览与性能测试) · [更新封面和图库](#更新封面和图库) · [添加场景](#添加场景) · [更新模型](#更新模型) · [构建和部署](#构建和部署)
+[场景索引](scenes.md) · [预览与性能测试](#预览与性能测试) · [更新封面和图库](#更新封面和图库) · [添加场景](#添加场景) · [更新模型](#更新模型) · [构建和部署](#构建和部署)
 
 ## 本地运行
 
@@ -15,7 +15,10 @@ npm test
 
 | 用途 | 命令 | 读取的资源 |
 | --- | --- | --- |
+| 核对模型、机位、图库和上次打包清单 | `npm run check:source` | 当前源文件，输出 `.work/source-assets.json`。没有旧清单也能运行 |
 | 检查单个模型 | `npm run inspect:scene -- 25` | 当前 GLB、机位和源码，输出多角度截图 |
+| 在网页中查看最新模型 | `npm run preview:gpu -- --source 25` | 当前 GLB、机位和源码 |
+| 全部场景交互验收 | `npm run test:browser -- --source` | 当前源文件，报告保存在 `.work/source-checks/` |
 | 重拍指定封面 | `npm run covers -- 25` | 当前 GLB、机位和源码，替换对应 JPEG |
 | 在网页中漫游 | `npm run preview:gpu -- 25` | 当前源码和上次打包的清单、模型分片 |
 | 启动完整开发站点 | `npm run dev` | 先打包全部模型，再启动 Vite |
@@ -25,7 +28,36 @@ npm test
 
 ## 预览与性能测试
 
-以下命令复用 `public/parts/` 和 `src/catalog.generated.json`，无需重新打包。
+### 网页分片和正式站
+
+验收网页性能时，从网站入口访问场景，使用站点实际下发的脚本和分片。以下命令按当前清单逐个检查所有场景。全量测试会传输数百 MB 数据。
+
+```sh
+npm run test:browser -- https://asoul-scene.pages.dev/
+npm run test:delivery -- https://asoul-scene.pages.dev/ --walk
+npm run test:delivery -- dist 40 60
+```
+
+[delivery.mjs](delivery.mjs) 接受站点 URL 或生产构建目录、带宽上限（Mbps）、延迟（毫秒）和可选编号列表。省略限速参数时保留实际网络条件。使用 `dist 40 60` 可复现相同的浏览器限速条件，便于比较两个版本。该结果与正式站的 CDN、地域和客户端网络实测分别记录。
+
+每个场景使用新的浏览器上下文。输出中 `bytes` 是分片响应体字节数，含可选包围盒，`pageBytes` 还包括 HTML、脚本、样式等已完成请求的响应体。`lastPartMs`、`firstMs`、`resolvedMs` 从导航开始计时，依次记录最后一个分片返回、首帧提交后界面就绪、画布完成首次清晰绘制。加 `--walk` 会按 D 横移 1.5 秒，统计实际提交透视绘制的帧率和 P95 帧间隔，再按 R 核对位置。完整旋转和投影复位另由 `test:browser` 验证。
+
+### 源文件预览
+
+日常修改用 `--source` 直读 GLB。[本地服务](source-server.mjs)在内存中向主站提供当前场景清单和[直读加载器](source-load.js)。进入场景时才读取对应的 GLB，包围盒由浏览器计算。修改清单或机位后重启预览。普通预览和基准测试省略 `--source` 时复用 `public/parts/` 和 `src/catalog.generated.json`，可能与当前模型不同。
+
+先用 `npm run check:source` 检查 GLB 场景字段、外部引用、机位、JPEG 尺寸和导出元数据。源文件错误会中止检查。上次打包后新增或修改的项目会单独列出，允许在打包前继续验收。文件增删与编号配对另由 `npm test` 检查。
+
+全场景测试按清单顺序逐个运行。一次只运行一条性能路线，避免多个浏览器争用显卡。
+
+```sh
+npm run test:browser -- --source
+npm run benchmark -- --source --all --discrete
+npm run benchmark -- --source --all --discrete --turn
+npm run benchmark -- --source --discrete --close --latency 15
+```
+
+需要与分片版对比时，先确认清单与当前源文件一致，再选同一机位、设备和选项复测。
 
 ```sh
 npm run preview:gpu -- 2
@@ -63,13 +95,14 @@ npm run inspect:scene -- 17
 
 | 输出字段 | 含义 |
 | --- | --- |
+| `input`、`loadMs`、`setupMs` | `glb` 表示本地直读，`parts` 表示分片下载和解压。前者的读取时间不代表线上网速。准备时间从取得字节算到查看器提交首帧，含解析，不含等待 GPU 完成。 |
 | `gpu`、`width`、`height` | 浏览器报告的渲染设备和绘制缓冲区尺寸。设备信息可能受浏览器限制。 |
 | `fps` | 每秒实际提交的绘制帧数。计时包含末尾等待 GPU 完成的时间。 |
 | `p95FrameMs` | 相邻两次提交对应的动画帧时间戳间隔的第 95 百分位，包含跳过的动画帧。 |
 | `medianSubmitMs`、`medianGpuMs` | 预热期间脚本提交与 GPU 绘制耗时的中位数。两者有重叠，不能直接相加。GPU 计时不可用时显示 `null`。 |
 | `fenceMs` | 使用 `--latency` 时，每轮从提交到检测到 GPU 同步标记完成的中位数和第 95 百分位。 |
 
-耗时单位为毫秒。`--latency` 会额外插入同步标记，比较前后版本时应保持选项一致。`fenceMs` 包含排队、绘制和轮询等待时间，不包含完整的输入、浏览器合成与屏幕呈现过程。帧率相近时，可结合这项指标和 `p95FrameMs` 区分操作滞后与偶发长帧。
+耗时单位为毫秒。`--latency` 会额外插入同步标记，比较前后版本时应保持选项一致。`fenceMs` 包含排队、绘制和轮询等待时间，不包含完整的输入、浏览器合成与屏幕呈现过程。帧率相近时，可结合这项指标和 `p95FrameMs` 区分操作滞后与偶发长帧。用 `npm run --silent benchmark -- --source --all --json` 可按场景逐行输出 JSON。
 
 ### 渲染维护
 
@@ -96,7 +129,7 @@ npm run inspect:scene -- 17
 2. 保存模型为 `models/34.glb`，将贴图嵌入 GLB 2.0。加载器支持 Meshopt 和 GPU 实例，导出时关闭 Draco 和 KTX2。
 3. 参照 [models/1.json](../models/1.json) 写入 `models/34.json`。相机以 Y 轴向上，局部 −Z 轴朝前。单位四元数按 x、y、z、w 排列。`fov` 是 16∶9 画幅的垂直视场角，单位为度。`shift` 可省略，沿用 Blender 水平适配时的镜头偏移。
 4. 运行 `npm run inspect:scene -- 34`，按[三角形接缝与移动闪烁](#三角形接缝与移动闪烁)逐项核对。准备好[图库原图和缩略图](#更新封面和图库)，运行 `npm run covers -- 34`。
-5. 统一构建后打开 `/?scene=34`，检查移动、变焦和 R 复位。核对图库、卡片和初始取景。
+5. 更新[场景索引](scenes.md)，运行 `npm test` 和 `npm run check:source`。用 `npm run preview:gpu -- --source 34` 检查移动、变焦、R 复位和图库取景。统一构建后再验收分片版。
 
 手工提供 GLB 时，省略 `lighting` 可使用默认补光。可选的 `near`、`far` 和 `background` 分别控制近裁剪面、远裁剪面和背景色。`lighting` 为 `surface` 的场景使用烘焙光照，会参与批量导出。已有专用效果的场景应保留原有配置。
 
@@ -136,7 +169,10 @@ npm run covers -- 2
 | 场景 | 单独处理的内容 |
 | --- | --- |
 | 1 | 用 `& $blender @flags tools/export_piano.py` 直接生成 GLB 和机位，跳过通用模型导出和组装。 |
+| 2 | 从当前工程正常导出即可。[street.py](street.py) 的 `append` 会合入扩建部分。仅重做扩建时按脚本开头的前置步骤生成 `.work/extend2/2.blend`，复核后再替换本地工程。 |
+| 12 | 日常从当前工程导出。重建扩建部分时，[lounge.py](lounge.py) 依赖扩建前备份 `.work/12-review/before/blender_12.blend`，会重写本地工程。 |
 | 16 | 更换落日、石纹、窗影或前台阴影时，同步更新 [src/lobby](../src/lobby) 中的四张贴图。 |
+| 20 | 使用当前工程导出，间接光调整后复做[多机位校准](calibration/README.md)，同时检查 [bar.js](../src/bar.js) 和图库。 |
 | 21 | 日常导出读取已有工程。需要重建时，先运行 `node tools/ktv_screen.mjs`，再运行 `& $blender @flags tools/ktv.py`。 |
 
 ### 独立生成脚本
@@ -173,7 +209,15 @@ npm run covers -- 25
 
 ## 构建和部署
 
-统一构建时，`npm run pack` 将清单中的全部 GLB 逐个压缩为 gzip 数据流，按最大 8 MiB 拆分到 `public/parts/`，生成 `src/catalog.generated.json`。清单包含机位、图片版本、模型分片及校验值。`npm run dev` 和 `npm run build` 都会自动运行这一步。
+### 模型与本地记录
+
+提交前执行 `npm run check:source`。检查脚本会拒绝 GLB 字段中可识别的本地路径、工程和原片引用，也会检查 Blender 写入 JPEG 的文件名与主机名标记。渲染日期、耗时、相机等普通元数据可能保留。检查结果只覆盖当前工作目录。复核已提交版本时，应从对应 Git 提交读取文件，核对 SHA-256。
+
+Blender 原工程和备份保留在本地。发布附件要先在独立目录清理副本，检查解压后的文件选择器历史、图像路径、内嵌贴图路径与残留字符串，再用 Blender 复开并核对编号、相机和贴图。只上传通过检查且 SHA-256 未变的副本，上传后核对附件的文件名和校验值。
+
+### 统一构建
+
+统一构建时，`npm run pack` 逐个处理 GLB，把最大 8 MiB 的网页分片存入 `public/parts/`，生成 `src/catalog.generated.json`。清单包含机位、图片版本、压缩方式、模型分片及校验值。`npm run dev` 和 `npm run build` 都会自动运行这一步。
 
 ```sh
 npm run build
@@ -183,7 +227,7 @@ npm run preview
 
 `npm run build` 打包后用 Vite 构建 `dist/`，自动检查清单顺序、默认机位、分片还原、GLB 外部引用、图片尺寸和版本。运行 `npm run check` 可复查现有构建结果。
 
-`npm run test:browser` 会自动预览 `dist/`，检查图库下载、模型按需加载和每个场景的漫游操作。也可用 `npm run test:browser -- http://127.0.0.1:5173/` 检查已启动的本地服务。截图和报告保存在 `.work/checks/`。手动验收时，用 `npm run preview` 启动本地服务，打开终端显示的地址。
+`npm run test:browser` 会自动预览 `dist/`，逐个检查封面、缩略图、图库原图和漫游操作，同时检查图库下载与模型按需加载。首页仅在封面进入滚动区域上下 400 像素时开始请求，浏览器缺少观察器时使用原生延迟加载。也可用 `npm run test:browser -- http://127.0.0.1:5173/` 检查已启动的本地服务。截图和报告保存在 `.work/checks/`。手动验收时，用 `npm run preview` 启动本地服务，打开终端显示的地址。
 
 复位检查记录实际渲染所用的相机。拖动、前进和滚轮变焦后按 `R`，位置、朝向和投影矩阵都必须回到初始值。静态场景还要对比像素。场景 5、23、24、25、28、29、30、31、33 在默认机位有动画，测试会确认相机静止时画面持续变化，且复位画面比移动时更接近初始画面。新增此类场景时，同步更新 [verify-browser.mjs](verify-browser.mjs) 的动画编号。
 
@@ -193,7 +237,11 @@ npm run preview
 
 完整 gzip 数据比原方案更小时，打包脚本重新读取候选文件，解码并逐字节比对所有数据块，包括贴图。比对失败会中止打包。清单的 `sourceSha256` 校验原 GLB，`size` 和 `sha256` 对应网页分片解压后的 GLB。旧清单仅有 `sha256` 时，源文件和网页文件共用同一校验值。
 
-[bakeBounds.mjs](bakeBounds.mjs) 读取原 GLB，计算三角形分块的局部包围盒。没有满足分块条件的几何体时输出 0 bytes，不生成空文件。浏览器只为启用分块剔除的场景请求这些数据。结果单独保存到 `public/parts/`，由清单的 `boundsPart` 记录长度与 SHA-256。
+确定网页 GLB 后，[pack.mjs](pack.mjs) 再比较独立 Zstandard 帧和连续 gzip 数据流。独立帧总共节省超过 40 KiB 且单片不超过上限时使用 Zstandard，给首次解码器下载留出余量。否则沿用 gzip 并尝试较高的压缩等级。构建在 Node.js 中复查分片和整份 GLB 的 SHA-256。
+
+[load.js](../src/load.js) 最多并发请求三个模型分片。网页进入场景时才加载 Three.js 附带的 Zstandard 解码器。各帧校验后直接写入各自的目标区间，前面的分片重试时其余请求可以继续。旧清单和 gzip 仍按顺序流式解压。场景 16 的四张外部贴图在 GLB 下载时并行预载。
+
+只有 [splitScene](../src/culling.js) 启用分块剔除时，打包脚本才调用 [bakeBounds.mjs](bakeBounds.mjs) 读取原 GLB，计算三角形分块的局部包围盒。没有满足分块条件的几何体时输出 0 bytes，不生成空文件。结果单独保存到 `public/parts/`，由清单的 `boundsPart` 记录长度与 SHA-256。未启用的场景原本也不会下载这些文件，节省的是构建工作量和发布目录空间。
 
 进入场景时，浏览器并行请求模型、分块数据、场景脚本和间接光数据。模型仍需完整下载、解压和解析。分块数据在解析结束前未到、校验失败或旧清单没有该字段时，直接在本机计算。首帧只为当前视野所需的材质编译着色器，首次转向新材质时可能产生额外编译开销。
 

@@ -37,7 +37,9 @@ const setup = {
 // reuse the module cache and still handle errors at the point of use.
 export function preloadScene(code, signal) {
   loadIrradiance(code)?.catch(() => {})
-  setup[code]?.().catch(() => {})
+  setup[code]?.().then(module => {
+    if (!signal?.aborted) return module.preloadMaps?.(signal)
+  }).catch(() => {})
   if (signal) return createDecoder(signal)
 }
 

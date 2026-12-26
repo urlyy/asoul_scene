@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://asoul-scene.pages.dev/"><strong>打开枝江直播场景</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/urlyy/asoul_scene/releases/tag/1.0.0">下载 1.0.0 版 Blender 工程</a>
+  <a href="https://github.com/urlyy/asoul_scene/releases/tag/1.0.0">下载 1.0.0 版 Blender 工程（场景 1–30）</a>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 
 打开[枝江直播场景](https://asoul-scene.pages.dev/)，在「截图图库」里点开缩略图，点击右上角的「下载原图」即可保存 2560 × 1440 的 JPEG。按 <kbd>←</kbd> <kbd>→</kbd> 切换图片，点击图片周围的空白或按 <kbd>Esc</kbd> 关闭。
 
-本仓库收录场景 1–33。场景由 AI 根据录播片段重建，细节可能与原模型有差异。
+本仓库收录场景 1–33。网页版和 Blender 附件按各自的发布进度更新。场景由 AI 根据录播片段重建，细节可能与原模型有差异。
 
 ## 漫游与截图
 
@@ -53,7 +53,7 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| [models](models) | [场景清单](models/scenes.json)、按编号配对的 GLB 模型与默认机位 JSON |
+| [models](models) | [场景清单](models/scenes.json)、按编号配对的 GLB 模型与默认机位 JSON。按编号查找源码和图片可用[场景索引](tools/scenes.md) |
 | [public/covers](public/covers) | 三维场景卡片的网页实拍封面 |
 | [public/stills](public/stills) | 截图图库的原图和缩略图 |
 | [src](src) | 相册、漫游控制、光照与各场景的网页效果 |
@@ -66,9 +66,20 @@
 ```sh
 npm ci
 npm test
+npm run check:source
 ```
 
-只改一个场景时，运行 `npm run inspect:scene -- 25` 可直接检查场景 25 的模型并保存多角度截图。需要本机安装 Chrome、Edge 或 Playwright Chromium。运行 `npm run dev` 启动完整网站，或用 `npm run build` 生成 `dist/`，这两条命令都会先打包全部场景。
+日常预览直接读取当前 GLB，首次检出也能使用。浏览器检查需要本机安装 Chrome、Edge 或 Playwright Chromium。
+
+| 用途 | 命令 |
+| --- | --- |
+| 打开场景 25 漫游，点「返回」查看相册 | `npm run preview:gpu -- --source 25` |
+| 保存场景 25 的多角度截图和慢移序列 | `npm run inspect:scene -- 25` |
+| 逐个检查全部场景的图库、漫游和复位 | `npm run test:browser -- --source` |
+| 测全部场景的正面漫游和完整转向 | `npm run benchmark -- --source --all` 和 `npm run benchmark -- --source --all --turn` |
+| 访问正式站，逐个测网页加载、横移和复位 | `npm run test:delivery -- https://asoul-scene.pages.dev/ --walk` |
+
+统一构建时再运行 `npm run dev` 启动完整开发站点，或用 `npm run build` 生成 `dist/`。两条命令都会重新打包全部场景。
 
 [预览与性能测试](tools/README.md#预览与性能测试) · [添加场景](tools/README.md#添加场景) · [更新模型](tools/README.md#更新模型) · [构建和部署](tools/README.md#构建和部署) · [第三方依赖许可](public/third-party.txt)
 

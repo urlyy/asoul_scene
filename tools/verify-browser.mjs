@@ -7,8 +7,10 @@ import { preview } from 'vite'
 import { maxFrameDeltaMs } from '../src/controls.js'
 import { launchBrowser } from './browser.mjs'
 import { loadCamera, loadCatalog } from './catalog.mjs'
+import { sourceServer } from './source-server.mjs'
 
-const out = fileURLToPath(new URL('../.work/checks/', import.meta.url))
+const source = process.argv[2] === '--source'
+const out = fileURLToPath(new URL(source ? '../.work/source-checks/' : '../.work/checks/', import.meta.url))
 const viewport = { width: 1280, height: 720 }
 const model = /\/(?:parts|models)\/|\.(?:bin|glb|gltf|blend|ktx2|f32)$|\/(?:viewer|three(?:\.module)?)(?:-[\w-]+)?\.js$/i
 await mkdir(out, { recursive: true })
@@ -24,6 +26,21 @@ async function album(page) {
   await frames(page)
   assert(!new URL(page.url()).searchParams.has('scene'), '未返回首页')
   return page.locator('a.photo').evaluateAll(cards => cards.map(a => a.href))
+}
+
+async function checkCovers(page, codes) {
+  const images = page.locator('#photos img')
+  // Distant rows should have no request until we approach them.
+  const premature = await images.evaluateAll(list => list.filter(image =>
+    image.getBoundingClientRect().top > innerHeight + 410 && image.hasAttribute('src')).length)
+  assert.equal(premature, 0, '首页提前请求了远处的封面')
+  for (const [index, code] of codes.entries()) {
+    const image = images.nth(index)
+    await image.scrollIntoViewIfNeeded()
+    await page.waitForFunction(i => document.querySelectorAll('#photos img')[i].naturalWidth, index)
+    const info = await image.evaluate(img => [new URL(img.currentSrc).pathname, img.naturalWidth, img.naturalHeight])
+    assert.deepEqual(info, ['/covers/' + code + '.jpg', 1600, 900], '场景 ' + code + ' 封面错误')
+  }
 }
 
 async function gallery(page, result, codes) {
@@ -91,6 +108,17 @@ async function gallery(page, result, codes) {
   assert.equal(await original(1), second)
   await page.click('#closeStill')
   await box.waitFor({ state: 'hidden' })
+  for (const [index, code] of codes.entries()) {
+    await buttons.nth(index).click()
+    const thumbnail = await buttons.nth(index).locator('img').evaluate(async img => {
+      await img.decode()
+      return [new URL(img.currentSrc).pathname, img.naturalWidth, img.naturalHeight]
+    })
+    assert.deepEqual(thumbnail, ['/stills/' + code + '-thumb.jpg', 480, 270])
+    assert.equal(new URL(await original(index)).pathname, '/stills/' + code + '.jpg')
+    await page.keyboard.press('Escape')
+    await box.waitFor({ state: 'hidden' })
+  }
   // Exercise both orientations of the black margins inside the image frame.
   for (const width of [1680, 960]) {
     await page.setViewportSize({ width, height: viewport.height })
@@ -319,8 +347,9 @@ async function check(result, run) {
 
 let server
 try {
-  if (!process.argv[2]) server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
-  const base = new URL(process.argv[2] ?? server.resolvedUrls.local[0])
+  if (source) server = await sourceServer()
+  else if (!process.argv[2]) server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  const base = new URL(server ? server.resolvedUrls.local[0] : process.argv[2])
   report.base = base.href
   report.album = { code: 'album', url: base.href }
   const links = await check(report.album, async page => {
@@ -337,12 +366,15 @@ try {
       }
     })
     assert.deepEqual(layout, { left: 24, right: 24, lines: 1, notes: 3 }, '宽屏顶栏或标题布局异常')
+    await page.waitForFunction(() => [...document.querySelectorAll('#photos img')].every(img =>
+      img.getBoundingClientRect().top >= innerHeight || img.naturalWidth > 0))
     await page.screenshot({ path: join(out, 'album.jpg'), quality: 94 })
     const codes = urls.map(url => new URL(url).searchParams.get('scene'))
     assert(urls.every(url => new URL(url).origin === base.origin), '场景链接指向其他站点')
     assert(codes.every(code => /^[1-9][0-9]*$/.test(code ?? '')), '相册场景编号不正确')
     assert.equal(new Set(codes).size, urls.length, '场景编号重复')
     assert.deepEqual(codes, (await loadCatalog()).map(scene => scene.code), '相册与源清单的场景编号或顺序不符')
+    await checkCovers(page, codes)
     return urls
   })
   if (links) {

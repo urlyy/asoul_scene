@@ -29,25 +29,77 @@ async function download(part, signal, progress, optional = false) {
   }
 }
 
+// Loaded only on a scene page. Share the WebAssembly instance with the
+// optional bounds request and start compiling during the first download.
+let decoder
+function zstdDecoder() {
+  return decoder ??= import('three/addons/libs/zstddec.module.js').then(async ({ ZSTDDecoder }) => {
+    const codec = new ZSTDDecoder()
+    await codec.init()
+    return (data, size) => {
+      if (!Number.isSafeInteger(size) || size < 1 || size > 8 * 1024 ** 2) throw new Error('分片原始长度异常')
+      const bytes = codec.decode(data, size)
+      if (bytes.length !== size) throw new Error('分片解压长度不符')
+      return bytes
+    }
+  })
+}
+
 // Never hold up the initial view for optional acceleration data.
 export function preloadBounds(scene, signal) {
   const result = {}
   if (scene.boundsPart && crypto.subtle) {
-    download(scene.boundsPart, signal, () => {}, true)
-      .then(data => { result.data = new Float32Array(data.buffer) })
+    const part = scene.boundsPart
+    Promise.all([download(part, signal, () => {}, true), part.compression === 'zstd' && zstdDecoder()])
+      .then(([data, decode]) => {
+        if (!signal?.aborted) result.data = new Float32Array((decode ? decode(data, part.decodedSize) : data).buffer)
+      })
       .catch(() => {}) // Missing or invalid data falls back to local computation.
   }
   return result
 }
 
+async function loadFrames(scene, signal, progress) {
+  const bytes = new Uint8Array(scene.size)
+  const decoder = zstdDecoder()
+  let next = 0, offset = 0
+  async function consume() {
+    while (next < scene.parts.length) {
+      signal.throwIfAborted()
+      // Reserve the output range synchronously, then accept verified
+      // frames in any order, including when an earlier one needs a retry.
+      const part = scene.parts[next++]
+      const start = offset
+      offset += part.decodedSize
+      const [data, decode] = await Promise.all([download(part, signal, progress), decoder])
+      signal.throwIfAborted()
+      bytes.set(decode(data, part.decodedSize), start)
+    }
+  }
+  await Promise.all([consume(), consume(), consume()])
+  if (offset !== scene.size) throw new Error('模型长度不符')
+  return bytes.buffer
+}
+
 export async function loadModel(scene, onProgress, signal) {
   const total = scene.parts.reduce((sum, p) => sum + p.size, 0)
-  let received = 0, next = 0
+  let received = 0
   const controller = new AbortController()
   const abort = () => controller.abort()
   signal?.throwIfAborted()
   signal?.addEventListener('abort', abort, { once: true })
   const progress = delta => onProgress((received += delta) / total)
+  try {
+    if (scene.compression === 'zstd') return await loadFrames(scene, controller.signal, progress)
+    return await loadGzip(scene, controller.signal, progress)
+  } finally {
+    signal?.removeEventListener('abort', abort)
+    controller.abort()
+  }
+}
+
+async function loadGzip(scene, signal, progress) {
+  let next = 0
   // Feed gzip in order as soon as the head arrives. A slow third part
   // must not prevent decoding the first two or starting the fourth.
   const pending = []
@@ -55,7 +107,7 @@ export async function loadModel(scene, onProgress, signal) {
     async pull(stream) {
       while (pending.length < 3 && next < scene.parts.length) {
         const part = scene.parts[next++]
-        pending.push(download(part, controller.signal, progress).catch(error => ({ error })))
+        pending.push(download(part, signal, progress).catch(error => ({ error })))
       }
       const chunk = await pending.shift()
       if (chunk.error) throw chunk.error
@@ -63,20 +115,15 @@ export async function loadModel(scene, onProgress, signal) {
       if (!pending.length && next === scene.parts.length) stream.close()
     },
   })
-  try {
-    const reader = source.pipeThrough(new DecompressionStream('gzip'), { signal }).getReader()
-    const glb = new Uint8Array(scene.size)
-    let offset = 0
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      glb.set(value, offset)
-      offset += value.length
-    }
-    if (offset !== scene.size) throw new Error('模型长度不符')
-    return glb.buffer
-  } finally {
-    signal?.removeEventListener('abort', abort)
-    controller.abort()
+  const reader = source.pipeThrough(new DecompressionStream('gzip'), { signal }).getReader()
+  const glb = new Uint8Array(scene.size)
+  let offset = 0
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    glb.set(value, offset)
+    offset += value.length
   }
+  if (offset !== scene.size) throw new Error('模型长度不符')
+  return glb.buffer
 }

@@ -28,14 +28,29 @@ function showAlbum() {
     $('#github').title = 'GitHub链接暂未开放'
   }
   const photos = $('#photos')
-  for (const [index, entry] of catalog.entries()) {
+  // The browser's default lazy-load distance can cover the whole album.
+  // Observe the scroll container so restoring a row also starts there.
+  const covers = window.IntersectionObserver && new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting || !target.dataset.cover) continue
+      covers.unobserve(target)
+      target.src = target.dataset.cover
+      delete target.dataset.cover
+    }
+  }, { root: $('#album'), rootMargin: '400px 0px' })
+  for (const entry of catalog) {
     const card = $('#photo').content.firstElementChild.cloneNode(true)
     card.href = '/?scene=' + entry.code
     card.querySelector('strong').textContent = '场景 ' + entry.code
     card.querySelector('span').append(createElement(ArrowUpRight))
     const image = card.querySelector('img')
-    if (index >= 6) image.loading = 'lazy'
-    image.src = entry.cover
+    if (covers) {
+      image.dataset.cover = entry.cover
+      covers.observe(image)
+    } else {
+      image.loading = 'lazy'
+      image.src = entry.cover
+    }
     photos.append(card)
   }
   loading.remove()

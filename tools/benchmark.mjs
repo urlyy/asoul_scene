@@ -1,17 +1,24 @@
-// Run with e.g. node tools/benchmark.mjs 2 15 19 20. Uses existing local parts.
+// Use --source to measure current GLBs without generating or reading parts.
 // --discrete asks the isolated Chromium process to use a high performance GPU.
 // Always verify the reported renderer. These flags do not affect site visitors.
 import { createServer } from 'vite'
 import { launchBrowser } from './browser.mjs'
+import { loadCamera, loadCatalog } from './catalog.mjs'
 
-async function measure({ code, path, latency }) {
-  const { default: catalog } = await import('/src/catalog.generated.json')
-  const { loadModel } = await import('/src/load.js')
+async function measure({ code, path, latency, source }) {
   const { createViewer } = await import('/src/viewer.js')
-  const scene = catalog.find(item => item.code === code)
-  if (!scene) throw new Error('Unknown scene ' + code)
+  let scene = source
+  if (!source) {
+    const { default: catalog } = await import('/src/catalog.generated.json')
+    scene = catalog.find(item => item.code === code)
+    if (!scene) throw new Error('分片清单缺少场景 ' + code + '，可用 --source 测试当前 GLB')
+  }
+  const { loadModel } = await import(source ? '/tools/source-load.js' : '/src/load.js')
+  const startLoad = performance.now()
   const bytes = await loadModel(scene, () => {}, new AbortController().signal)
+  const loaded = performance.now()
   const viewer = await createViewer(document.querySelector('canvas'), scene, bytes)
+  const firstSubmit = performance.now()
   const gl = viewer.canvas.getContext('webgl2')
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
   const next = () => new Promise(requestAnimationFrame)
@@ -119,7 +126,8 @@ async function measure({ code, path, latency }) {
     }
   }
   return {
-    code, path, fps, p95FrameMs,
+    code, input: source ? 'glb' : 'parts', path, fps, p95FrameMs,
+    loadMs: Math.round(loaded - startLoad), setupMs: Math.round(firstSubmit - loaded),
     ...(latency ? { fenceMs } : {}),
     width: gl.drawingBufferWidth, height: gl.drawingBufferHeight,
     medianSubmitMs: summarize(times).median, medianGpuMs: summarize(gpu).median,
@@ -128,6 +136,7 @@ async function measure({ code, path, latency }) {
 }
 
 const server = await createServer({
+  logLevel: 'error',
   server: { host: '127.0.0.1', hmr: false, watch: null, port: 0 },
 })
 let browser
@@ -137,12 +146,21 @@ try {
   if (args.includes('--turn') && args.includes('--close')) throw new Error('Choose one camera path')
   const path = args.includes('--turn') ? 'turn' : args.includes('--close') ? 'close' : 'front'
   const latency = args.includes('--latency')
-  const codes = args.filter(arg => !['--discrete', '--turn', '--close', '--latency'].includes(arg))
+  const flags = ['--source', '--all', '--json', '--discrete', '--turn', '--close', '--latency']
+  const codes = args.filter(arg => !flags.includes(arg))
+  if (args.includes('--all') && codes.length) throw new Error('--all 不接受额外编号')
+  const catalog = await loadCatalog()
+  const sourceMode = args.includes('--source')
+  if (args.includes('--all')) codes.push(...catalog.map(item => item.code))
   browser = await launchBrowser(undefined, { discrete: args.includes('--discrete') })
   for (const code of codes.length ? codes : ['2']) {
+    const entry = catalog.find(item => item.code === code)
+    if (!entry) throw new Error('未知场景 ' + code)
+    const source = sourceMode && { ...entry, camera: await loadCamera(code) }
     const page = await browser.newPage({ viewport: { width: 2560, height: 1440 } })
     await page.goto(server.resolvedUrls.local[0] + 'tools/sample.html')
-    console.log(await page.evaluate(measure, { code, path, latency }))
+    const result = await page.evaluate(measure, { code, path, latency, source })
+    console.log(args.includes('--json') ? JSON.stringify(result) : result)
     await page.close()
   }
 } finally {

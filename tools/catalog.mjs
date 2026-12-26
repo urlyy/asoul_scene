@@ -1,5 +1,13 @@
 import { readFile } from 'node:fs/promises'
 
+export function imagePaths(code) {
+  return {
+    cover: '/covers/' + code + '.jpg',
+    still: '/stills/' + code + '.jpg',
+    thumbnail: '/stills/' + code + '-thumb.jpg',
+  }
+}
+
 export async function loadCatalog() {
   const scenes = JSON.parse(await readFile('models/scenes.json', 'utf8'))
   if (!Array.isArray(scenes) || !scenes.length) throw new Error('models/scenes.json 需要至少一个场景')

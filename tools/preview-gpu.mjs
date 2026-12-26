@@ -2,18 +2,20 @@
 import { once } from 'node:events'
 import { createServer } from 'vite'
 import { launchBrowser } from './browser.mjs'
+import { sourceServer } from './source-server.mjs'
 
 const args = process.argv.slice(2)
 const check = args.includes('--check')
-const code = args.find(arg => arg !== '--check') ?? '2'
+const source = args.includes('--source')
+const code = args.find(arg => arg !== '--check' && arg !== '--source') ?? '2'
 if (!/^\d+$/.test(code)) throw new Error('请指定数字场景编号。')
 
-const server = await createServer({
+const server = source ? await sourceServer() : await createServer({
   server: { host: '127.0.0.1', port: 0, open: false },
 })
 let browser
 try {
-  await server.listen()
+  if (!source) await server.listen()
   browser = await launchBrowser(undefined, { discrete: true, headless: check })
   const page = await browser.newPage({ viewport: check ? { width: 2560, height: 1440 } : null })
   page.on('console', message => {
