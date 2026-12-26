@@ -92,11 +92,11 @@ npm run inspect:scene -- 17
 
 ## 添加场景
 
-1. 在 [models/scenes.json](../models/scenes.json) 中追加一项，例如 `{"code":"31","id":"31","speed":1.5}`。`code` 为不带前导零的正整数字符串，决定文件名和链接。内部 `id` 可用小写字母、数字和短横线。编号和 ID 各自唯一，界面只显示编号。`speed` 为每秒移动的场景单位，必须大于零。清单顺序决定相册顺序。
-2. 保存模型为 `models/31.glb`，将贴图嵌入 GLB 2.0。加载器支持 Meshopt 和 GPU 实例，导出时关闭 Draco 和 KTX2。
-3. 参照 [models/1.json](../models/1.json) 写入 `models/31.json`。相机以 Y 轴向上，局部 −Z 轴朝前。单位四元数按 x、y、z、w 排列。`fov` 是 16∶9 画幅的垂直视场角，单位为度。`shift` 可省略，沿用 Blender 水平适配时的镜头偏移。
-4. 运行 `npm run inspect:scene -- 31`，按[三角形接缝与移动闪烁](#三角形接缝与移动闪烁)逐项核对。准备好[图库原图和缩略图](#更新封面和图库)，运行 `npm run covers -- 31`。
-5. 统一构建后打开 `/?scene=31`，检查移动、变焦和 R 复位。核对图库、卡片和初始取景。
+1. 在 [models/scenes.json](../models/scenes.json) 中追加一项，例如 `{"code":"34","id":"34","speed":1.5}`。`code` 为不带前导零的正整数字符串，决定文件名和链接。内部 `id` 可用小写字母、数字和短横线。编号和 ID 各自唯一，界面只显示编号。`speed` 为每秒移动的场景单位，必须大于零。清单顺序决定相册顺序。
+2. 保存模型为 `models/34.glb`，将贴图嵌入 GLB 2.0。加载器支持 Meshopt 和 GPU 实例，导出时关闭 Draco 和 KTX2。
+3. 参照 [models/1.json](../models/1.json) 写入 `models/34.json`。相机以 Y 轴向上，局部 −Z 轴朝前。单位四元数按 x、y、z、w 排列。`fov` 是 16∶9 画幅的垂直视场角，单位为度。`shift` 可省略，沿用 Blender 水平适配时的镜头偏移。
+4. 运行 `npm run inspect:scene -- 34`，按[三角形接缝与移动闪烁](#三角形接缝与移动闪烁)逐项核对。准备好[图库原图和缩略图](#更新封面和图库)，运行 `npm run covers -- 34`。
+5. 统一构建后打开 `/?scene=34`，检查移动、变焦和 R 复位。核对图库、卡片和初始取景。
 
 手工提供 GLB 时，省略 `lighting` 可使用默认补光。可选的 `near`、`far` 和 `background` 分别控制近裁剪面、远裁剪面和背景色。`lighting` 为 `surface` 的场景使用烘焙光照，会参与批量导出。已有专用效果的场景应保留原有配置。
 
@@ -104,7 +104,7 @@ npm run inspect:scene -- 17
 
 ## 更新模型
 
-场景 1–21 从已有 Blender 工程导出。场景 22–30 和 32 使用[独立生成脚本](#独立生成脚本)。工程保存在本地 `blender/<编号>.blend`，中间文件保存在 `.work/`。重建会覆盖同编号的输出，先备份手工修改过的文件。原片、核对截图和工程文件留在本地，网页只发布构建产物。
+场景 1–21 从已有 Blender 工程导出。场景 22–32 使用[独立生成脚本](#独立生成脚本)。工程保存在本地 `blender/<编号>.blend`，中间文件保存在 `.work/`。重建会覆盖同编号的输出，先备份手工修改过的文件。原片、核对截图和工程文件留在本地，网页只发布构建产物。
 
 以下命令使用 PowerShell 和 Blender 5.3。若 `blender` 不在 PATH 中，将 `$blender` 改为可执行文件的完整路径。每步成功后再继续。
 
@@ -129,7 +129,7 @@ npm run covers -- 2
 
 光照脚本更新 `src/light-settings.json`。模型导出脚本把几何和材质写入 `.work/surfaces/<id>/`，[组装脚本](assemble.mjs)再写入 GLB、机位和裁剪距离。修改间接光时，在重拍封面前完成[多机位校准](calibration/README.md)。
 
-可以指定多个编号，例如 `-- 2 13` 和 `node tools/assemble.mjs 2 13`。省略编号时，截图和光照脚本处理场景 1–21，模型导出和组装只处理场景 2–21。选择规则见 [scene_catalog.py](scene_catalog.py) 和 [catalog.mjs](catalog.mjs)。显式传入编号会绕过默认的光照类型筛选。不要把场景 22–30 和 32 传给通用导出和组装流程，组装会将 `lighting` 改为 `surface`。
+可以指定多个编号，例如 `-- 2 13` 和 `node tools/assemble.mjs 2 13`。省略编号时，截图和光照脚本处理场景 1–21，模型导出和组装只处理场景 2–21。选择规则见 [scene_catalog.py](scene_catalog.py) 和 [catalog.mjs](catalog.mjs)。显式传入编号会绕过默认的光照类型筛选。不要把场景 22–32 传给通用导出和组装流程，组装会将 `lighting` 改为 `surface`。
 
 并行组装时，每个进程处理不同的场景，设置 `SCENE_JOB=1` 可跳过共享清单写入。全部完成后，取消这个变量并对相同编号再组装一次。
 
@@ -141,7 +141,7 @@ npm run covers -- 2
 
 ### 独立生成脚本
 
-重建场景 22–30 和 32 时，先用系统 Python 依次运行表中的前置脚本，再用 Blender 运行对应入口。其余模块由入口自动导入。下文 `python` 指本机 Python 3 解释器，依赖按需安装，表中 OpenCV 对应 `opencv-python`。预览现有 GLB 和构建网站均可跳过这些步骤。
+重建场景 22–32 时，先用系统 Python 依次运行表中的前置脚本，再用 Blender 运行对应入口。其余模块由入口自动导入。下文 `python` 指本机 Python 3 解释器，依赖按需安装，表中 OpenCV 对应 `opencv-python`。预览现有 GLB 和构建网站均可跳过这些步骤。
 
 | 场景 | 系统 Python 脚本，按顺序运行 | Blender 入口 | 系统 Python 依赖和额外输入 |
 | --- | --- | --- | --- |
@@ -154,9 +154,10 @@ npm run covers -- 2
 | 28 | [swing.py](swing.py) | [swing.py](swing.py) | NumPy、OpenCV。同一脚本分两次运行，先生成贴图，再建模 |
 | 29 | [mirror_sky.py](mirror_sky.py)、[mirror_bed.py](mirror_bed.py) | [mirror.py](mirror.py) | NumPy、OpenCV、SciPy，第一步需 1920 × 1080 本地原片 |
 | 30 | [summer_surfaces.py](summer_surfaces.py)、[summer_screen.py](summer_screen.py) | [summer.py](summer.py) | NumPy、OpenCV、Pillow、[内嵌图案](summer_portrait.png)。第二步按每秒 30 帧取样，可用 `--video` 指定本地原片 |
+| 31 | [scene31.py](scene31.py) | [scene31_blend.py](scene31_blend.py) | NumPy、OpenCV、Numba。程序绘制贴图，[scene31_light.py](scene31_light.py) 按几何烘焙日照和遮挡，网页通过 [scene31.js](../src/scene31.js) 驱动风车叶片 |
 | 32 | [scene32.py](scene32.py) | [scene32_blend.py](scene32_blend.py) | NumPy、OpenCV。用 `--video "本地原片路径"` 指定 1920 × 1080、30 fps 的原片以提取板面擦痕与柜门木纹。[scene32.js](../src/scene32.js) 处理窗外景深、逆光、门玻璃透光与把手反光 |
 
-场景 22、25、32 的系统 Python 脚本直接生成 GLB 和机位，Blender 脚本读取这两个文件生成本地工程。其他场景由表中的 Blender 入口一起写出 GLB、机位和工程。场景 26、29、30、32 的部分贴图制作需要对应的原片和帧序，仓库不附带原片。
+场景 22、25、31、32 的系统 Python 脚本直接生成 GLB 和机位，Blender 脚本读取这两个文件生成本地工程。其他场景由表中的 Blender 入口一起写出 GLB、机位和工程。场景 26、29、30、32 的部分贴图制作需要对应的原片和帧序，仓库不附带原片。
 
 以场景 25 为例，在同一个 PowerShell 会话中运行以下命令。网页端的传送门动画和水面反射由 [src/moongate.js](../src/moongate.js) 控制，查看动态效果时使用网页查看器。各场景网页效果入口见 [src/viewer.js](../src/viewer.js)。
 
@@ -183,7 +184,7 @@ npm run preview
 
 `npm run test:browser` 会自动预览 `dist/`，检查图库下载、模型按需加载和每个场景的漫游操作。也可用 `npm run test:browser -- http://127.0.0.1:5173/` 检查已启动的本地服务。截图和报告保存在 `.work/checks/`。手动验收时，用 `npm run preview` 启动本地服务，打开终端显示的地址。
 
-复位检查记录实际渲染所用的相机。拖动、前进和滚轮变焦后按 `R`，位置、朝向和投影矩阵都必须回到初始值。静态场景还要对比像素。场景 5、23、24、25、28、29、30 在默认机位有动画，测试会确认相机静止时画面持续变化，且复位画面比移动时更接近初始画面。新增此类场景时，同步更新 [verify-browser.mjs](verify-browser.mjs) 的动画编号。
+复位检查记录实际渲染所用的相机。拖动、前进和滚轮变焦后按 `R`，位置、朝向和投影矩阵都必须回到初始值。静态场景还要对比像素。场景 5、23、24、25、28、29、30、31 在默认机位有动画，测试会确认相机静止时画面持续变化，且复位画面比移动时更接近初始画面。新增此类场景时，同步更新 [verify-browser.mjs](verify-browser.mjs) 的动画编号。
 
 ### 场景进入速度
 

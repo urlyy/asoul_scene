@@ -260,6 +260,14 @@
     "far": 75
   },
   {
+    "id": "31",
+    "code": "31",
+    "speed": 3.4,
+    "background": "#8cbdeb",
+    "near": 0.02,
+    "far": 450
+  },
+  {
     "id": "32",
     "code": "32",
     "speed": 1.65,

@@ -208,10 +208,19 @@ async function controls(page, result) {
   })
   const start = await pose()
   assert.deepEqual(start.position, (await loadCamera(result.code)).position, '初始位置与默认机位不符')
-  const animated = ['5', '23', '24', '25', '28', '29', '30'].includes(result.code)
+  const animated = ['5', '23', '24', '25', '28', '29', '30', '31'].includes(result.code)
   if (animated) {
     await page.waitForTimeout(300)
     result.animation = difference(initial, await snapshot(page))
+    // In 31 only a passing sail tip enters the top of the frame. Allow
+    // one quarter-turn for the next blade to come into view.
+    if (result.code === '31') {
+      const deadline = Date.now() + 8500
+      while (!result.animation && Date.now() < deadline) {
+        await page.waitForTimeout(400)
+        result.animation = difference(initial, await snapshot(page))
+      }
+    }
     assert.deepEqual(await pose(), start, '动画播放时相机发生偏移')
     assert(result.animation > 0, '静止机位下没有检测到动画')
   }
