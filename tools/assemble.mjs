@@ -113,6 +113,7 @@ async function assemble(id, stem) {
     }
     const alphaMode = m.cutout ? 'MASK' : (m.alpha < .99 || m.contact || m.transmittance) ? 'BLEND' : 'OPAQUE'
     const extras = {surface:!!m.surface, glow:m.glow ?? 1, shade:!m.unlit && !m.surface,wet:!!m.wet}
+    if (stem === '2' && m.street) extras.street = m.street
     if (stem === '12' && m.name === '12 · 海面') extras.lounge = 'sea'
     if (m.balloon) extras.balloon = m.balloon
     if (m.van) extras.van = m.van

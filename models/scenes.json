@@ -12,7 +12,7 @@
     "speed": 2.4,
     "background": "#251c37",
     "near": 0.02,
-    "far": 220,
+    "far": 420,
     "lighting": "surface"
   },
   {

@@ -107,7 +107,7 @@ def crown(g, rng, x, y, cherry, stop=False):
                 spray(g,tip,fill.uniform(.64,1.05),a+2.4*k,fill.uniform(.15,.92),'leaf'+str(fill.choice((0,1,1,2))))
 
 
-def tree(g,rng,x,y,cherry=True,stop=False):
+def tree_base(g,x,y):
     g.shadow(x,y,1.58,1.65,z=.115)
     g.box((x,y,.135),(.863,.864,.059),'666375')
     g.box((x,y,.165),(.785,.784,.021),'362d38')
@@ -116,6 +116,10 @@ def tree(g,rng,x,y,cherry=True,stop=False):
             u = (i-1.5)*.191
             g.box((x+.34*sign,y+u,.18),(.058,.182,.019),'58535b')
             g.box((x+u*.8,y+.34*sign,.18),(.146,.058,.019),'58535b')
+
+
+def tree(g,rng,x,y,cherry=True,stop=False):
+    tree_base(g,x,y)
     crown(g,rng,x,y,cherry,stop)
 
 
@@ -153,7 +157,9 @@ def build(g):
         g.group('街内 · 花圃与绿篱')
         for yy in (-12.8,-5.19,1.77):
             hedge(g,rng,side*5.06,yy)
-        frame(g, side*6.2,-1.65,angle=-side*.61,size=(.952,.864,.97))
+        # Keep the box grounded when trimming the leaves below the red bands.
+        height=.782 if side>0 else .957
+        frame(g,side*6.2,-1.65,.11*(.97-height),angle=-side*.61,size=(.952,.864,height))
         g.group('街口 · 低矮绿篱')
         hedge(g,rng,0,0,True)
         g.reset_frame()

@@ -4,11 +4,11 @@ from random import Random
 import numpy as np
 import scene31_mesh as g
 import street_plants
-import street_east as east
+from scene33_cherry import blossom
 from street_mesh import Builder
-from street_west import Bay, condenser, windows, entrance, shell
+from street_west import Bay, condenser, shell
 from street_blocks import Front
-from street_road import lamp
+from scene33_street_props import lamp
 
 b, r, ball, trans = g.box, g.rod, g.ball, g.transform
 uv = [(0,1),(1,1),(1,0),(0,0)]
@@ -127,7 +127,11 @@ def plant(x,y,pink=True,angle=0,scale=1):
     with trans(x,y,.15-hscale*.11,angle,scale,height=hscale/scale):
         with trans(-4.95,0,0):
             P.tint=np.array([.994,.969,1.032]) if pink else np.array([1.32,1.22,1.21])
-            street_plants.tree(P,rng,4.95,0,pink)
+            if pink:
+                street_plants.tree_base(P,4.95,0)
+                blossom(P,rng,4.95,0)
+            else:
+                street_plants.tree(P,rng,4.95,0,False)
             P.tint=np.ones(3)
 
 

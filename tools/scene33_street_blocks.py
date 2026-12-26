@@ -1,8 +1,9 @@
 """33. Built volumes and returns aligned to the two turns of the route."""
 from math import pi, sin, cos, exp
 import numpy as np
+import scene33_street_props as east
 from scene33_street_parts import (g,b,r,ball,line,trans,panel,board,billboard,gradient,field,
-                                   post,contact,rng,P,Bay,Front,east,condenser,entrance,shell)
+                                   post,contact,rng,P,Bay,Front,condenser,shell)
 from scene33_street_shops import trinkets, pets, ramen
 from street_blocks import block, ducts
 

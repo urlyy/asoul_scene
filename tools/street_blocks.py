@@ -619,19 +619,27 @@ def build(g):
     g.reset_frame()
     from street_hall import concourse
     concourse(g)
+    # Surveyed cap on the original tower. Clear the narrow sky slot
+    # between the projecting floors and the white billboard in A3–6.
+    g.group('中央广场 · 顶层压檐与灯带')
+    g.box((0,132.882,61.617),(70.95,18.85,.44),'3e3440')
+    g.box((0,123.87,60.236),(70.918,1.116,2.94),'4f2936')
+    g.box((0,123.258,61.704),(71.029,.196,.322),'887778')
+    for i in range(15):
+        g.box((4.705*i-32.22,123.126,61.823),(1.264,.164,.323),'fff6d8')
     g.group('街区 · 远处写字楼与屋顶')
-    for x,y,w,d,n,k in [(-19,54.9,11,9,11,0),(16,55,13,8,12,2),(-46,39,13,10,12,1),
+    for x,y,w,d,n,k in [(-19,54.9,11,9,6,0),(16,55,13,8,6,2),(-46,39,13,10,12,1),
                         (47,40,14,11,14,3),(-7,-180,11,10,10,0),(13,-183,18,11,13,2)]:
         tower(g,rng,x,y,w,d,n,k)
     # Office behind the original red columns. Retain a clear silhouette.
     f=Front(g,rng,.17,53.47)
-    f.box(0,4.7,23,24.45,9.35,41.83,'31364d')
-    f.box(0,4.7,43.67,24.72,9.76,.54,'582c3b')
+    f.box(0,4.7,13.368,24.45,9.35,22.568,'31364d')
+    f.box(0,4.7,24.65,24.72,9.76,.54,'582c3b')
     for j in range(6):
-        f.windows(0,0,30.3+2.29*j,23.7,1.38,16,[i for i in range(16) if rng.random()<.185],True)
+        f.windows(0,0,11.99+2.29*j,23.7,1.38,16,[i for i in range(16) if rng.random()<.185],True)
     for x in (-12.12,-.4,12.12):
-        f.box(x,-.045,37,.32,.51,13.07,'612f3a')
+        f.box(x,-.045,17.95,.32,.51,13.07,'612f3a')
     for i in range(9):
-        f.box(i*2.89-11.61,.03,44.02,.83,.22,.19,'ede4da')
+        f.box(i*2.89-11.61,.03,24.992,.83,.22,.19,'ede4da')
     for x in (-8.1,7.1):
-        f.box(x,4.72,44.65,5.44,3.75,1.57,'414458')
+        f.box(x,4.72,25.102,5.44,3.75,.398,'414458')

@@ -157,6 +157,15 @@ def export_sky(scene, folder):
 
 def convert(id_, stem):
     scene = open_blend(stem)
+    extension = None
+    if stem == '2':
+        # Keep the UVs and vertex colours of the outer street out of the
+        # alley light atlas. Export them directly from the saved meshes.
+        import street
+        extension = bpy.data.collections.get(street.COLLECTION)
+        if extension:
+            extension.hide_render = extension.hide_viewport = True
+            bpy.context.view_layer.update()
     deps = bpy.context.evaluated_depsgraph_get()
     folder = ROOT / '.work' / 'surfaces' / id_
     folder.mkdir(parents=True, exist_ok=True)
@@ -550,6 +559,10 @@ def convert(id_, stem):
                 if batch[0][5] is not None: out['tints']=blob(batch[0][5])
             meta['meshes'].append(out)
     (folder/'scene.json').write_text(json.dumps(meta,ensure_ascii=False),encoding='utf-8')
+    if extension:
+        extension.hide_render = extension.hide_viewport = False
+        bpy.context.view_layer.update()
+        street.append(extension, folder)
     print('DONE', id_, len(groups),stream.name, flush=True)
 
 

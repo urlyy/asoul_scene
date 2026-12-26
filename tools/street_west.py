@@ -86,30 +86,23 @@ def condenser(w, x, z, out):
 
 def shop(w, side, rng):
     g, width = w.g, w.length
-    # Aluminium transom, coloured fascia and the inset sign trays.
-    for lo, hi, d, col in [
-        (.112, .22, .225, '282632'), (2.69, 2.96, .21, '454251'),
-        (2.98, 3.18, .23, '605661'), (3.18, 3.53, .27, '2d435a'),
-        (3.53, 3.83, .275, '873343'), (3.83, 4.16, .27, '345065'),
-        (4.16, 5.15, .31, '746773'), (5.15, 5.21, .335, '998995'),
-    ]:
-        w.box(width / 2, d / 2 - .015, (hi + lo) * .5,
-              width, d + .03, hi - lo, col)
-    count = max(1, round(width / 4.15))
-    for k in range(count):
-        x = (k + .5) * width / count
-        col = ('7d3042', 'a05c42', '77283e', '8f3541')[(side * 2 + k) % 4]
-        w.box(x, .325, 4.662, width / count - .14, .05, .825, col)
-        for sign in (-1, 1):
-            at = x + sign * (width / count / 2 - .14)
-            w.rect(at - .017, at + .017, .36, 4.56, 4.75, 'a07c7e')
+    w.box(width*.5,.112,.166,width-.012,.243,.107,'282632')
+    w.box(width*.5,.102,2.891,width-.026,.224,.412,'40373a')
+    if side==1:
+        band(w,[0,.54,1],(['83482c','82422c','996340','995534'],
+                            ['661a23','61181f','7b3030','71232a']))
+    else:
+        count = max(1,round(width/4.68))
+        colours = ['752834','88332d','8d542d','721f2c']
+        band(w,[k/count for k in range(count+1)],[colours[i%4] for i in range(count)])
     n = max(1, round(width / 4.8))
     step = width / n
     for j in range(n + 1):
         x = j * step
-        w.box(x, .106, 1.45, .345, .39, 2.69, '695864')
-        w.box(x, .133, .27, .383, .43, .315, '453f4c')
-        w.box(x, .14, 2.66, .38, .40, .22, '504754')
+        if side != 1 or j:
+            w.box(x, .106, 1.45, .345, .39, 2.69, '695864')
+            w.box(x, .133, .27, .383, .43, .315, '453f4c')
+            w.box(x, .14, 2.66, .38, .40, .22, '504754')
         if j == n:
             break
         m = max(3, round(step / 1.1))
@@ -122,13 +115,9 @@ def shop(w, side, rng):
             base = .18 if door else .52
             w.box(a, .082, 1.406, .065, .13, 2.51, '847986')
             w.box((a + b) / 2, .101, 2.207, dx - .055, .08, .061, '696677')
-            w.rect(a, b, .031, 2.23, 2.68, rng.choice(('463e49', '394151', '393341')))
-            w.rect(a, b, .03, base, 2.183, rng.choice(('272735', '32303e', '302d3e', '2c3344')))
-            # Grey reflections of the opposite building stop at each mullion.
-            z = 1.31 + .11 * k
-            g.face([w.p(a, .04, z), w.p(b, .04, z + .11),
-                    w.p(b, .04, 2.18), w.p(a, .04, 2.18)], '444358')
-            w.rect(a + .085, a + .111, .05, base + .02, 2.17, '585567')
+            w.rect(a, b, .031, 2.23, 2.68, rng.choice(('40393b','383541','3d3840')))
+            g.panel(w.plane(a,b,.03,base,2.183),'westWindow',k/m,(k+1)/m)
+            w.rect(a+.042,a+.066,.049,base+.02,2.171,'4d454a')
             if door:
                 u = a + .17 if k == m // 2 else b - .17
                 w.box(u, .131, 1.135, .035, .05, .48, 'b8acaa')
@@ -145,121 +134,123 @@ def shop(w, side, rng):
         elif (side + j) % 3 == 1:
             w.poster(x + .22 + .5 * dx, min(.72, dx - .17), .68, 1.97,
                      'portrait', .16)
-    for i in range(int(width // 7) + 1):
-        condenser(w, (i + .47) * width / (int(width // 7) + 1), 3.685, .284)
+    if side==1:
+        x=width*.686
+        condenser(w,x,3.606,.298)
+        w.box(x+1.173,.43,3.58,.451,.374,.643,'665f64')
+        for j in range(8):
+            w.rect(x+1.012,x+1.33,.63,3.344+j*.06,3.386+j*.06,'312934')
+    else:
+        for i in range(int(width // 7)+1):
+            condenser(w,(i+.47)*width/(int(width // 7)+1),3.656,.284)
+
+
+def band(w, cuts, colours):
+    """Continuous fascia with pressed metal ribs and recessed sign faces."""
+    n = w.length
+    w.box(n*.5, .12, 3.696, n-.004, .297, 1.232, '232734')
+    w.g.panel(w.plane(0,n,.283,3.083,4.316),'westRib',0,min(1,n/9.1))
+    # Narrow returns around the rebates catch the overhead light.
+    w.box(n*.5,.155,5.045,n-.004,.32,1.436,'4c4446')
+    w.box(n*.5,.19,5.749,n-.011,.39,.067,'82746b')
+    w.box(n*.5,.164,4.348,n-.015,.364,.047,'726358')
+    for a,b,colour in zip(cuts,cuts[1:],colours):
+        x0,x1 = a*n+.049,b*n-.049
+        w.box((x0+x1)/2,.321,5.038,x1-x0,.094,1.297,'746460')
+        w.g.face(w.plane(x0+.066,x1-.066,.378,4.498,5.584),colour,False)
+        w.rect(x0+.049,x1-.049,.383,4.466,4.496,'89756a')
+        w.rect(x0+.049,x1-.049,.383,5.585,5.62,'513d3b')
 
 
 def entrance(w, x):
-    """Sliding doors with vinyl films and a three-panel enamel rain hood."""
+    """Sliding doors and three rolled panels sharing a single light field."""
     g = w.g
-    w.box(x, .042, 1.414, 3.25, .12, 2.63, '453f48')
-    w.box(x, .104, 1.256, 2.4, .101, 2.31, '837984')
-    for s in (-1, 1):
-        a = x + s * .575
-        w.rect(a - .537, a + .537, .163, .184, 2.342, '2b2739')
-        w.rect(a - .537, a + .537, .172, 1.26, 2.336, '383647')
-        w.rect(a - .53, a + .53, .178, .196, .629, '223960')
-        w.rect(a - .53, a + .53, .183, .815, .931, '1a3058')
-        w.rect(a - .53, a + .53, .189, .902, .927, '324d75')
-        w.box(a, .158, .146, 1.093, .083, .041, 'a69992')
-        w.box(a, .177, 2.358, 1.12, .037, .037, '4f4853')
+    w.box(x,.042,1.414,3.25,.12,2.63,'42393a')
+    w.box(x,.104,1.256,2.4,.101,2.31,'716661')
+    w.box(x,.178,.134,2.43,.156,.039,'948578')
+    w.box(x,.123,2.463,2.466,.082,.098,'393030')
+    for j in range(2):
+        a=x+(j-.5)*1.15
+        g.panel(w.plane(a-.537,a+.537,.163,.184,2.342),'westDoor',j*.5,(j+1)*.5)
+        w.box(a,.154,.164,1.088,.061,.027,'584f4c')
+        w.box(a,.159,2.358,1.117,.04,.039,'453e3c')
+        for offset in (-.546,.546):
+            w.box(a+offset,.172,1.265,.017,.021,2.186,'50494a')
+    w.box(x-.015,.168,1.263,.021,.018,2.239,'988882')
     for k, material in enumerate(('flyer0','flyer1','flyer2','flyer3')):
-        a = x - .959 + (k % 2) * .423
-        h = 1.619 - (k // 2) * .57
-        w.rect(a - .01, a + .392, .19, h - .02, h + .52,
-               ('695846', '526235', '434860', '51272a')[k])
-        crop = .035
-        g.panel(w.plane(a + .003, a + .386, .199, h + .012, h + .504),
-                material, crop, 1 - crop, .03, .97)
-    w.rect(x + .345, x + .847, .19, .992, 1.813, '1c1b2b')
+        a=x-.959+(k%2)*.423
+        h=1.619-(k//2)*.57
+        w.rect(a-.01,a+.392,.19,h-.02,h+.52,('594437','425126','34374c','482124')[k])
+        g.panel(w.plane(a+.003,a+.386,.199,h+.012,h+.504),material,.035,.965,.03,.97)
+    w.rect(x+.345,x+.847,.188,.992,1.813,'1c1922')
     w.stroke([(x+u,z) for u,z in ((.66,1.71),(.56,1.58),(.57,1.49),(.683,1.395),
-                                    (.685,1.29),(.594,1.171))], .199,.012,'413d56')
-    w.box(x, .476, 2.68, 3.593, .91, .095, '2c2735')
-    for s in (-1, 1):
-        w.box(x + s * 1.702, .132, 2.11, .063, .113, 1.51, '383242')
+                                    (.685,1.29),(.594,1.171))],.199,.013,'39333a')
+    w.box(x,.476,2.68,3.593,.91,.095,'201d22')
+    for s in (-1,1):
+        w.box(x+s*1.702,.132,2.11,.063,.113,1.51,'383239')
+    def edge(u,t,r):
+        return w.p(u,.21+.695*r*sin(t*pi/32),2.72+.466*r*cos(t*pi/32))
     for i in range(3):
-        a, b = x - 1.77 + i * 1.18, x - .59 + i * 1.18
-        def edge(u, t, r):
-            return w.p(u, .21 + .695*r*sin(t*pi/32),
-                       2.72 + .54*r*cos(t*pi/32))
-        # Rolled enamel with a narrow metal joint. A continuous colour
-        # ramp also keeps the highlight legible in the offline renderer.
-        colors=('381a22','471f23','562329','60262c','6a2b30','782f33',
-                '843b39','99514a','813832','712c2a','602227','58212a',
-                '551d24','541e22','511b21','471c20','381822')
+        a,b=x-1.77+i*1.18,x-.59+i*1.18
         for j in range(16):
-            c0,c1=colors[j:j+2]
-            dark='29212b'
-            shine=('494049','685956','756563','877a71','decab6','988584','6a5a55','544648')[j//2]
-            for start,end,radius,paint in ((a+.029,b-.029,1,[c0,c1,c1,c0]),
-                                            (a,a+.015,1.005,dark),
-                                            (a+.015,a+.029,1.005,shine),
-                                            (b-.029,b-.015,1.005,shine),
-                                            (b-.015,b,1.005,dark)):
-                g.face([edge(start,j,radius),edge(start,j+1,radius),
-                        edge(end,j+1,radius),edge(end,j,radius)],paint,shade=False)
-            if i != 1:
+            g.uv([edge(a+.029,j,1),edge(a+.029,j+1,1),edge(b-.029,j+1,1),edge(b-.029,j,1)],
+                 'westEnamel',[(i/3,1-j/16),(i/3,1-(j+1)/16),((i+1)/3,1-(j+1)/16),((i+1)/3,1-j/16)])
+            shine=('494049','62524c','a0927a','ffe4c4','fff9e6','c9b999','796556','554948')[j//2]
+            for start,end,paint in ((a,a+.015,'29212b'),(a+.015,a+.029,shine),
+                                    (b-.029,b-.015,shine),(b-.015,b,'29212b')):
+                g.face([edge(start,j,1.008),edge(start,j+1,1.008),
+                        edge(end,j+1,1.008),edge(end,j,1.008)],paint,False)
+            if i!=1:
                 u=a if not i else b
-                g.face([w.p(u,.21,2.72),edge(u,j+1,1.005),edge(u,j,1.005)],'593040')
+                g.face([w.p(u,.21,2.72),edge(u,j+1,1.008),edge(u,j,1.008)],'512129')
 
 
-def corner_store(w, rng):
-    """The ochre brick shop seen looking north from the pedestrian island."""
+def shop_window(w, a, b, count, out=.179):
+    """One connected reflection behind the steel mullions."""
+    mid = (a+b)*.5
+    w.box(mid,out-.098,1.403,b-a+.193,.114,2.598,'443b39')
+    w.box(mid,out-.037,1.471,b-a,.045,1.93,'726866')
+    for k in range(count):
+        u=a+(b-a)*k/count
+        v=a+(b-a)*(k+1)/count
+        w.g.panel(w.plane(u+.033,v-.033,out,.56,2.38),'westWindow',k/count,(k+1)/count)
+        w.rect(u+.022,u+.032,out+.004,.567,2.39,'998b7f')
+    w.box(mid,out-.018,2.503,b-a+.226,.078,.143,'352f30')
+    w.box(mid,out+.008,.512,b-a+.03,.041,.034,'918278')
+
+
+def corner_store(w):
     n = w.length
-    w.box(n / 2, .012, 1.595, n - .018, .056, 3.03, '463d44')
-    # The two side reveals are modelled separately so the inset panes can
-    # keep continuous reflections across the divisions of the sliding doors.
-    for k in range(26):
-        z = .115 + k * .116
-        x = .02 + (k % 2) * .17
-        while x < n - .03:
-            b = min(x + .354, n - .013)
-            if b > x:
-                w.rect(x, b, .048, z, z + .105,
-                       rng.choice(('56454a', '5a484c', '59474b', '5e4b4e')))
-            x += .368
-    count = 4
-    step = (n - 4.07) / count
-    for j in range(count):
-        x = .16 + (j + .5) * step
-        size = step - .55
-        w.box(x, .078, 1.40, size + .2, .12, 2.61, '4b444c')
-        w.box(x, .147, 1.471, size, .045, 1.93, '7c7581')
-        for k in range(3):
-            a = x - size / 2 + k * size / 3 + .038
-            b = a + size / 3 - .064
-            w.rect(a, b, .179, .56, 2.38, '292735')
-            w.rect(a, b, .185, 1.631, 2.38, '413b48')
-        w.box(x, .164, 2.51, size + .235, .086, .139, '39343e')
-        if j == 2:
-            w.g.panel(w.plane(x-.32,x+.074,.193,1.12,1.81),'portrait')
-        if j == 1:
-            w.rect(x-.454,x+.181,.194,1.733,2.252,'182427')
-            w.g.panel(w.plane(x-.395,x+.109,.204,1.802,2.185),'flyer1',.08,.94,.08,.72)
-    entrance(w, n - 1.922)
-    for i in range(16):
-        z = 3.114 + .067 * i
-        col = ('34485c', '2d435b', '31475d')[i % 3]
-        if 5 <= i < 10:
-            col = ('792531', '862b33')[i % 2]
-        w.box(n / 2, .129, z, n, .307, .0665, col)
-        w.rect(.015, n - .015, .288, z - .032, z - .021, '322b3a')
-    w.box(n / 2, .128, 4.98, n, .327, 1.598, '615964')
-    w.box(n / 2, .209, 5.759, n + .019, .356, .063, '8f858b')
-    for j, c in enumerate(('782c3b', '884038', '95512d', '792538', '83343a')):
-        x = (j + .5) * (n / 5)
-        w.box(x, .314, 4.99, n / 5 - .049, .118, 1.456, '90818b')
-        w.rect(x - n / 10 + .105, x + n / 10 - .105, .385, 4.36, 5.648, c)
-    for x in (2.263,):
-        condenser(w, x, 3.604, .311)
-        w.box(x + .985, .482, 3.572, .301, .41, .61, '7c7380')
-        for i in range(7):
-            w.rect(x + .897, x + 1.08, .698, 3.35 + .065 * i,
-                   3.394 + .065 * i, '383443')
-        path = [(x - .014, 3.28), (x - .014, 3.035), (x + .13, 2.89),
-                (x + 1.37, 2.89), (x + 1.51, 3.02), (x + 1.51, 3.22)]
-        for (a, b), (c, d) in zip(path, path[1:]):
-            w.g.tube(w.p(a, .33, b), w.p(c, .33, d), .032, '38303b', n=7)
+    w.box(n/2,.012,1.595,n-.018,.056,3.03,'463d3b')
+    w.g.panel(w.plane(.004,n-.004,.048,.109,3.119),'westBrick')
+    split = (n-3.91)*.397
+    shop_window(w,.212,split,2)
+    shop_window(w,split+.5,n-3.91,3)
+    w.rect(split*.5-.278,split*.5+.317,.194,1.637,2.214,'182427')
+    w.g.panel(w.plane(split*.5-.237,split*.5+.245,.204,1.712,2.15),'flyer1',.08,.94,.08,.72)
+    entrance(w,n-1.922)
+    band(w,[0,.613,1],(['5d181e','60191f','792628','712028'],
+                        ['69211d','742b22','8a4535','702b26']))
+    # The return of the small auxiliary compressor is visible in B154.
+    w.box(.634,.471,3.591,.209,.384,.572,'443b3e')
+    for i in range(7):
+        w.rect(.569,.694,.673,3.365+.065*i,3.403+.065*i,'363139')
+    path=[(.534,3.31),(.534,3.042),(.643,2.913),(1.741,2.913),(1.816,3.011),(1.816,3.18)]
+    for (a,b),(c,d) in zip(path,path[1:]):
+        w.g.tube(w.p(a,.317,b),w.p(c,.317,d),.033,'352c2e',n=9)
+
+
+def return_store(w):
+    """Shop windows and side vent looking along the alley."""
+    n=w.length
+    shop_window(w,.142,n-.127,3,.18)
+    band(w,[0,1],[['52141b','50151c','731d24','692126']])
+    for u in (n*.39,n*.563):
+        w.box(u,.337,3.695,n*.17,.123,.61,'686061')
+        w.rect(u-.194,u+.194,.41,3.456,3.932,'22212a')
+        for j in range(6):
+            w.rect(u-.186,u+.186,.417,3.489+j*.072,3.505+j*.072,'393541')
+    w.box(.073,.089,1.584,.186,.297,3.001,'504342')
 
 
 def marquee(w):
@@ -355,9 +346,13 @@ def windows(w, low, high, rng, step=2.48, warm=.22):
             z0, z1 = z + .136, z + h + .141
             if rng.random() < warm:
                 w.rect(a, b, .061, z0, z1, rng.choice(('946c6e', '72535d', '936973')))
-                w.rect(a + .13, b - .085, .078, z0 + .048, z1 - .245,
-                       rng.choice(('dc9983', 'c58a7b', 'f8bd8d')))
-                w.rect(a + .19, b - .145, .087, z1 - .38, z1 - .303, 'fce0b6')
+                warm_tone = rng.choice(('a67261','996b5b','bd866b'))
+                w.g.face(w.plane(a+.114,b-.081,.078,z0+.056,z1-.217),
+                         ['78595a',warm_tone,warm_tone,'57434b'],False)
+                for bias in (.33,.745):
+                    u=a+(b-a)*bias
+                    w.rect(u-.035,u+.035,.087,z0+.034,z1-.146,'493f49')
+                w.rect(a+.218,b-.251,.09,z1-.379,z1-.306,'efd0ac')
                 for n in range(4):
                     x = a + .236 + n * .153
                     zz = z0 + .298 + n * .198
@@ -374,80 +369,12 @@ def windows(w, low, high, rng, step=2.48, warm=.22):
                 w.box(a - .025, .073, z + h * .5 + .13, .059, .11, h, '2f2d3f')
 
 
-def stairs(g):
-    """Two half-flights per floor in the setback behind the corner shop."""
-    g.group('西楼 · 安全梯与管线')
-    g.box((-10.647, -13.296, 8.385), (7.302, 10.632, 16.73), '3c465c')
-    g.box((-7.378, -20.352, 7.232), (.518, 3.663, 14.374), '252d40')
-    for f in range(6):
-        z = .13 + 2.8 * f
-        g.box((-11.836, -18.646, z + 1.28), (3.56, .18, 2.47), '586079')
-        for x in (-12.724, -11.257):
-            g.box((x, -18.76, z + 1.65), (.91, .211, .957), '38384c')
-            g.box((x, -18.862, z + 1.65), (.715, .071, .798), '3b425d')
-        g.box((-12.504, -20.128, z - .116), (1.29, 2.928, .268), '3f455e')
-        if f < 5:
-            g.box((-7.933, -20.128, z + 1.328), (1.15, 2.91, .172), '414966')
-            g.box((-7.933, -21.568, z + 1.653), (1.17, .132, .866), '404961')
-            g.box((-10.198,-20.116,z+1.326),(4.386,.205,2.653),'55607d')
-            for half in range(2):
-                y = -20.903 + half * 1.393
-                for k in range(10):
-                    x = -11.859 + (k + .5) * .335 if not half else -8.509 - (k + .5) * .335
-                    g.box((x, y, z + half * 1.4 + k * .14 + .015),
-                          (.335, 1.338, .25), '565e73')
-                a, b = (-11.86, -8.51) if not half else (-8.51, -11.86)
-                underside = z + half * 1.4 - .331
-                g.face([(a,y-.688,underside),(a,y+.688,underside),
-                        (b,y+.688,underside+1.4),(b,y-.688,underside+1.4)],'2f364b',False)
-                for front in (y - .688, y + .688):
-                    a, b = (-11.86, -8.51) if not half else (-8.51, -11.86)
-                    low = z + half * 1.4
-                    for z0, z1, col, d in ((-.331, .093, '2f374c', .004),
-                                            (.093, .938, '62728e', .007)):
-                        g.face([(a, front - d, low + z0), (b, front - d, low + 1.4 + z0),
-                                (b, front - d, low + 1.4 + z1), (a, front - d, low + z1)], col)
-                if half==0:
-                    for k in range(14):
-                        u=-11.86+(k+.492)*3.35/14
-                        level=z+.093+(k+.51)*.1
-                        g.box((u,-21.61,level),(.204,.058,.034),'9da4ad')
-                        g.box((u-.093,-21.604,level-.05),(.021,.036,.069),'454e65')
-            g.box((-12.508, -21.569, z + .338), (1.289, .112, .848), '444d68')
-            g.box((-13.09, -20.12, z + .344), (.12, 2.881, .84), '4e5a72')
-        if f in (1, 3):
-            g.box((-7.069, -20.905, z + 1.246), (.264, 1.276, 2.257), '232231')
-            g.panel([(-6.917, y, zz) for y, zz in
-                     ((-21.5, z + .19), (-20.31, z + .19),
-                      (-20.31, z + 2.32), (-21.5, z + 2.32))], 'sideB' if f==1 else 'sideA')
-    for level in (0,2.8,5.6,8.4,11.2):
-        g.box((-7.782,-21.323,level+2.422),(.88,.431,1.168),'222a40')
-        g.box((-7.755,-21.548,level+2.419),(.716,.04,1.049),'171d30')
-        g.box((-7.48,-21.577,level+2.323),(.054,.04,.237),'79808e')
-    for i in range(2):
-        u=-7.234+i*.331
-        g.box((u,-22.213,1.94),(.283,.22,.629),'596379')
-        g.box((u,-22.331,1.94),(.233,.038,.509),'79849a')
-        g.tube((u,-22.244,.74),(u,-22.244,1.717),.027,'6c7892')
-        g.tube((u,-22.245,2.22),(u,-22.245,4.98),.031,'647086')
-        z = .54 + i * .235
-        bend = -17.41 - i * .39
-        path = [(-8.004, -22.19, z), (-6.717, -22.19, z),
-                (-6.617, -22.09, z), (-6.617, bend - .118, z),
-                (-6.617, bend, z + .162), (-6.617, bend, 4.041),
-                (-7.129, bend, 4.041)]
-        for a, b in zip(path, path[1:]):
-            g.tube(a, b, .083, '545d71', n=8)
-        g.tube((-7.485, -22.19, z), (-7.278, -22.19, z), .104, '8891a2', n=8)
-        g.box((-7.952, -22.169, z), (.237, .432, .223), '343c52')
-
-
 def tower(g, rng):
     g.group('西楼 · 阶梯玻璃塔楼与屋顶')
     # Stair landings and the edge of the tower are both supported by the
     # concrete core. Successive office floors cantilever over the side lane.
     for z0,z1,x,y in [(13.87,18.8,-4.29,5.83),(18.8,24.56,-2.89,5.43),
-                        (24.56,34.86,-.29,5.21),(34.86,42.283,-1.21,5.87)]:
+                        (24.56,34.86,-1.438,5.21),(34.86,42.283,-2.061,5.87)]:
         width = x + 22.731
         depth = 16.28 - y
         g.box((x - width * .5, y + depth * .5, (z0 + z1) / 2),
@@ -480,35 +407,33 @@ def build(g):
     rng=Random(4712)
     frame(g)
     g.group('西楼 · 红雨棚、门贴和转角橱窗')
-    edge=(-18.83,-11.64)
+    edge=(-17.32,-10.13)
     front=(-10.10,-2.91)
-    side=(-10.32,-.86)
+    side=(-10.32,.392)
     corner=(-24.93,-8.79)
     end=(-41.83,6.65)
     shell(g,[end,corner,edge,front,side,(-17.42,7.74),(-26.16,14.94)],.039,5.85,'3c3541')
     main=Bay(g,edge,front)
-    corner_store(main,rng)
-    w=Bay(g,front,side)
-    w.box(w.length/2,.033,1.505,w.length-.004,.133,2.837,'373842')
-    for j in range(2):
-        w.rect(j+.046,j+.976,.106,.498,2.331,'272d41')
-        w.rect(j+.046,j+.976,.109,1.543,2.331,'39394c')
-    for i in range(16):
-        z=3.114+.067*i
-        w.box(w.length/2,.127,z,w.length,.307,.0665,'792531' if 5<=i<10 else '31475d')
-    w.box(w.length/2,.13,4.978,w.length,.316,1.556,'797078')
-    w.rect(.09,w.length-.09,.302,4.284,5.62,'69252d')
-    for u in (.84,1.27):
-        w.box(u,.341,3.69,.421,.129,.612,'54535e')
-        w.rect(u-.175,u+.175,.409,3.459,3.932,'303144')
+    corner_store(main)
+    return_store(Bay(g,front,side))
     w=Bay(g,side,(-17.42,7.74))
     w.box(w.length/2,.056,1.621,w.length,.19,3.26,'343744')
-    for a,b in ((end,corner),(corner,edge)):
-        shop(Bay(g,a,b),1,rng)
+    shop(Bay(g,end,corner),2,rng)
+    shop(Bay(g,corner,edge),1,rng)
+    # Close the exposed mitre at each change of direction.
+    for a,b,c in ((end,corner,edge),(corner,edge,front),(edge,front,side)):
+        left,right=Bay(g,a,b),Bay(g,b,c)
+        for lo,hi,d,col in [(3.083,4.316,.283,'273143'),(4.316,5.774,.352,'705e57')]:
+            u,v=left.p(left.length,d,lo),right.p(0,d,lo)
+            vs=[u,v,(*v[:2],hi),(*u[:2],hi)]
+            if lo<4:
+                g.panel(vs,'westRib',.75,.789,0,1)
+            else:
+                g.face(vs,col)
     g.group('西楼 · 弧顶基座与导向屏')
     shell(g,[end,corner,edge,front,side,(-17.42,7.74),(-26.16,14.94)],5.85,31.9,'1c2936')
     # Poster wraps around the chamfer: its two panels share a vertical seam.
-    back=[(-26.41,-8.214),(-18.87,-12.476),(-15.66,-9.255)]
+    back=[(-26.41,-8.214),(-20.08,-10.69),(-17.18,-10.81)]
     for i,(a,b) in enumerate(zip(back,back[1:])):
         w=Bay(g,a,b)
         w.box(w.length/2,-.115,9.33,w.length,.202,5.75-.04*i,'29202a')
@@ -523,28 +448,28 @@ def build(g):
         w.box(w.length/2,.105,13.954,w.length,.454,.64,'6f6261')
     frame(g,-.13,-.25,1.32,size=(1,1,1.085))
     g.group('西楼 · 鳍片屏与线框')
-    marquee(Bay(g,(-15.68,-8.63),front))
-    # Tuck the rear of the staircase against the original west wall.
-    # The original west wall starts at survey Y=7.76. Put both flights
-    # in front, including the rear half-landing (max Y=7.71).
-    frame(g,-.928,21.848,size=(.676,.758,.828))
-    stairs(g)
-    frame(g,2.979,1.198)
-    g.group('西楼 · 后巷窄窗、垃圾箱与路锥')
-    g.box((-13.86,6.85,6.39),(3.24,3.13,12.74),'575d79')
-    w=Bay(g,(-15.48,5.285),(-12.24,5.285))
-    for j in range(5):
-        w.box(1.87,.059,1.525+2.34*j,.735,.157,1.201,'343849')
-        w.rect(1.56,2.17,.148,1.04+2.34*j,2.05+2.34*j,'57566a')
-        w.rect(1.59,2.03,.155,1.19+2.34*j,1.941+2.34*j,'5c5160' if j==0 else '4d5071')
-        if j==0:
-            w.rect(1.681,1.923,.161,1.182,1.329,'f7ce9e')
-    for i in range(5):
-        z=1.392+2.344*i
-        w.box(1.271,.101,z,.537,.143,1.063,'282e44')
-        w.rect(1.066,1.463,.189,z-.434,z+.448,'494e68')
-        if i==0:
-            w.rect(1.118,1.345,.198,z-.383,z-.223,'fff0ce')
+    marquee(Bay(g,(-17.10,-9.91),front))
+    from street_stairs import build as stairwell
+    stairwell(g)
+    # Along the return rather than behind the corner window in B53.
+    frame(g,4.746,-3.082)
+    g.group('西楼 · 门侧箱体和低柜')
+    g.box((-15.241,4.692,.534),(.765,.803,.895),'191925')
+    g.box((-15.241,4.692,1.028),(.804,.857,.132),'394050')
+    g.box((-15.241,4.692,1.107),(.735,.77,.041),'525565')
+    # Anchor the vent box on the returning brick wall over the container.
+    g.shadow(-15.241,4.661,.953,1.024,.084)
+    frame(g)
+    g.group('西楼 · 侧墙风箱与托臂')
+    bay=Bay(g,side,(-17.42,7.74))
+    bay.box(.84,.284,1.765,.534,.393,.758,'3c3e4b')
+    bay.box(.84,.481,1.765,.462,.043,.702,'53525e')
+    for i in range(7):
+        bay.rect(.677,1.003,.51,1.594+i*.047,1.615+i*.047,'303340')
+    for u in (.649,1.031):
+        bay.box(u,.255,1.354,.063,.542,.071,'363542')
+    frame(g,2.185,.71)
+    g.group('西楼 · 后巷垃圾箱与路锥')
     for x in (-14.298,-13.151):
         g.box((x,4.641,.502),(.995,.762,.754),'225051')
         g.box((x,4.641,.909),(1.08,.819,.085),'377373')
@@ -553,7 +478,7 @@ def build(g):
         for dx in (-.374,.374):
             g.tube((x+dx-.041,4.41,.159),(x+dx+.041,4.41,.159),.083,'222332',10)
         g.shadow(x,4.60,1.33,1.014,.085)
-    for x in (-13.693,-12.772):
+    for x in (-13.105,-12.289):
         y=4.02
         g.box((x,y,.109),(.322,.34,.058),'6d3335')
         for a,b,c in ((.12,.303,'b53e36'),(.303,.396,'ebe2d9'),(.396,.574,'c2423c')):

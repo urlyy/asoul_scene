@@ -254,10 +254,14 @@ def road(g):
     g.group('街口 · 黑色防撞柱与双反射圈')
     for i,(x,y,base,h) in enumerate([(x,0,0,.714) for x in (-2.7,-.9,.9,2.7)]+
                  [(s*8.25,-3.34,LEVEL,.598) for s in (-1,1)]+[(-12.58,-7.67,LEVEL,.637)]):
-        for a,b,r,col in [(0,.033,.093,'20202b'),(.033,.105,.062,'38343e'),(.105,.701,.057,'1e1c1d'),
-                         (.701,.753,.063,'47454c'),(.753,.792,.063,('bfa791' if i in (0,3) else '605550') if i<4 else 'b8aaa1'),
-                         (.792,.946,.063,'24222a'),(.946,.973,.062,'4c4c4d')]:
-            g.tube((x,y,base+a*h),(x,y,base+b*h),r,col,18)
+        band=('bfa791' if i in (0,3) else '605550') if i<4 else 'b8aaa1'
+        turned(g,x,y,base,h,[
+            (0,.093,'2a2423'),(.027,.093,'413937'),(.033,.086,'534a42'),
+            (.033,.062,'312b27'),(.099,.062,'52473e'),(.105,.057,'312827'),
+            (.231,.057,'403831'),(.592,.057,'453e36'),(.701,.057,'332c27'),
+            (.706,.063,'554b42'),(.747,.063,'473c30'),(.753,.063,band),
+            (.792,.063,band),(.799,.063,'2b2521'),(.924,.063,'413630'),
+            (.946,.063,'352e27'),(.956,.062,'665248'),(.973,.062,'594d48')])
         g.ball((x,y,base+.967*h),(.062,.062,.031),'6d6053',20,7)
         g.ball((x-.011,y-.022,base+.997*h),(.021,.013,.012),'fff5de',10,4)
         if i>=4:
@@ -269,12 +273,38 @@ def road(g):
     g.reset_frame()
 
 
+def turned(g,x,y,base,height,profile):
+    # Shared ring colours preserve the soft axial highlight across facets.
+    # The stepped collars have no coincident end caps.
+    from street_mesh import ring
+    previous=None
+    for z,r,tint in profile:
+        row=[]
+        tones=[]
+        for dx,dy in ring(24):
+            row.append((x+r*dx,y+r*dy,base+height*z))
+            light=.793-.11*dy+.063*dx+.092*exp(-((dx+.356)/.21)**2)
+            tones.append(bytes(round(k*light) for k in bytes.fromhex(tint)).hex())
+        if previous is None:
+            g.face(row[::-1],tint,False)
+        else:
+            pts,colors=previous
+            for k in range(len(row)):
+                g.face([pts[k-1],pts[k],row[k],row[k-1]],
+                       [colors[k-1],colors[k],tones[k],tones[k-1]],False)
+        previous=row,tones
+    g.face(row,tint,False)
+
+
 def lamp(g,x,y,dx,dy):
     g.shadow(x+.06,y-.03,.71,.45,.115)
     def pt(offset,z):
         return (x+dx*offset,y+dy*offset,z)
-    for r,lo,hi,col in [(.106,.11,.18,'434555'),(.084,.18,.34,'75717a'),(.062,.34,4.89,'5b555e')]:
-        g.tube(pt(0,lo),pt(0,hi),r,col,12)
+    turned(g,x,y,0.,1.,[
+        (.11,.106,'403c40'),(.163,.106,'585155'),(.18,.094,'857e7d'),
+        (.18,.084,'51474a'),(.322,.084,'756e6d'),(.34,.071,'958780'),
+        (.34,.062,'554f4f'),(.71,.062,'756e68'),(1.22,.062,'77706b'),
+        (3.61,.062,'716a69'),(4.89,.057,'6d6667')])
     p=pt(0,4.89)
     for l,z in [(.032,5.09),(.12,5.24),(.26,5.35),(.46,5.43),(1.43,5.73)]:
         q=pt(l,z)
@@ -313,9 +343,21 @@ def signal(g,x,y,ground=.11,sign=1,pedestrian=False,blue=False,back=False):
         for s in (-1,1):
             outline=[(-.096,.92),(.096,.92),(.131,.969),(.131,1.348),
                      (.101,1.397),(-.101,1.397),(-.131,1.348),(-.131,.969)]
-            g.face([(x+u,y+s*.137,h) for u,h in outline],'201d1e',False)
-            for (u,h),(uu,hh) in zip(outline,outline[1:]+outline[:1]):
-                g.face([(x+u,y,h),(x+uu,y,hh),(x+uu,y+s*.137,hh),(x+u,y+s*.137,h)],'221e22')
+            # The retainer has a recessed black front and a short warm
+            # bevel visible in B8. Its screws are part of the casing.
+            def flange(j,out,scale):
+                u,h=outline[j]
+                return (x+scale*u,y+s*out,1.159+scale*(h-1.159))
+            for k in range(8):
+                g.face([flange(k-1,0,1),flange(k,0,1),flange(k,.124,1),
+                        flange(k-1,.124,1)],'26201d')
+                g.face([flange(k-1,.124,1),flange(k,.124,1),flange(k,.14,.869),
+                        flange(k-1,.14,.869)],'43352b' if k==5 else '201919',False)
+            g.face([flange(k,.14,.869) for k in range(8)],
+                   ['211a17']*3+['29201b']*3+['251f1c']*2,False)
+            for u in (-.075,.075):
+                for h in (1.002,1.316):
+                    g.tube((x+u,y+s*.139,h),(x+u,y+s*.145,h),.009,'433b32',6)
         from street_layout import LEVEL
         g.panel([(x+u,y+v,LEVEL*platform(y+v)+.003) for u,v in
                  ((-.386,-.172),(.324,-.172),(.324,.172),(-.386,.172))],'shadow')
@@ -331,6 +373,13 @@ def signal(g,x,y,ground=.11,sign=1,pedestrian=False,blue=False,back=False):
             g.box((x,y+side*.156,z+2.188),(.283,.173,.239),'24232d')
             g.box((x,y+side*.241,z+2.189),(.217,.031,.184),'191723')
             g.box((x,y+side*.238,z+2.304),(.305,.158,.032),'33303c')
+            # Folded visor and the two exposed mounting screws on each side.
+            for f in (-1,1):
+                g.box((x+f*.135,y+side*.245,z+2.226),(.017,.112,.145),'27252b')
+                for h in (1.698,1.989):
+                    g.tube((x+f*.145,y+side*.141,z+h),
+                           (x+f*.154,y+side*.141,z+h),.016,'56504d',6)
+            g.box((x,y+side*.237,z+2.049),(.307,.123,.023),'393333')
             # Tiny walking figure inside the pedestrian signal.
             def led(u,v):
                 return (x+u,y+side*.246,z+1.84+v)
@@ -345,7 +394,14 @@ def signal(g,x,y,ground=.11,sign=1,pedestrian=False,blue=False,back=False):
             g.box((x,y+side*.241,z+2.627),(.151,.023,.272),'3fd243' if sign>0 else 'e42936')
             g.box((x+sign*.087,y+side*.126,z+2.304),(.389,.195,.135),'17171e')
     if pedestrian:
-        g.box((x,y,3.048 if back else 2.91),(.17,.29,1.086 if back else .849),'23232a')
+        top_box=3.048 if back else 2.91
+        half=.543 if back else .4245
+        g.box((x,y,top_box),(.17,.29,half*2),'272326')
+        for side in (-1,1):
+            g.box((x,y+.148*side,top_box),(.138,.012,2*half-.054),'211d1e')
+            for end in (-1,1):
+                h=top_box+end*(half-.057)
+                g.tube((x,y+.152*side,h),(x,y+.16*side,h),.011,'574941',6)
         if back:
             for h in (1.74,2.43):
                 g.box((x-.12*sign,y,h),(.271,.241,.38),'181820')
@@ -375,9 +431,9 @@ def signal(g,x,y,ground=.11,sign=1,pedestrian=False,blue=False,back=False):
         if blue:
             art,aspect,focus=('winter',1696/960,.593) if i else ('group',578/275,.532)
         elif i:
-            art,aspect,focus='winter',1696/960,.516
+            art,aspect,focus='trafficB',1696/960,.516
         else:
-            art,aspect,focus='sideA',560/996,.812
+            art,aspect,focus='trafficA',560/996,.812
         height=min(1.,aspect*h/w)
         lower=max(0.,min(1.-height,focus-height/2))
         for side in (-1,1):
@@ -527,37 +583,55 @@ def horizon(g):
         top=radius*sin(1.565)
         g.uv([(0,-62,radius),(r*sin(a),r*cos(a)-62,top),(r*sin(b),r*cos(b)-62,top)],
              'horizon',[((k+.5)/120,1.),(k/120,1.),((k+1)/120,1.)])
+    # Carry the snow line and rock colour across all neighbouring cells.
+    # The snow cap in A41–43 sits above the low horizontal office block.
+    def snow(point):
+        _,y,z=point
+        exposed=sin(y*1.6+z*.94)*sin(y*.71-z*.67)
+        line=21.91+1.16*sin(y*.573)+.65*cos(y*.834)+1.6*exposed
+        t=min(1.,max(0.,(z-line+2.61)/4.88))
+        t*=t*(3-2*t)
+        rock=(100,107,126)
+        ice=(214,234,246)
+        grain=exposed*12+rng.uniform(-9,7)
+        return bytes(min(255,round(a+(b-a)*t+grain)) for a,b in zip(rock,ice)).hex()
+    def slope(prev,row):
+        pts,colors=prev
+        tint=[snow(p) for p in row]
+        for j in range(1,len(row)):
+            g.face([pts[j-1],row[j-1],row[j],pts[j]],
+                   [colors[j-1],tint[j-1],tint[j],colors[j]],False)
+        return row,tint
     for s in (-1,1):
         prev=None
-        for i in range(101):
-            y=-73+i*1.59
-            peak=22+6*sin(.104*y)+4*cos(.271*y)+1.3*rng.random()
-            row=[(s*(159-4*t+rng.random()),y,peak*(1-t*.23)) for t in range(6)]
-            if i==0: first=row
-            if prev:
-                for j in range(5):
-                    col=rng.choice(('c0d4e0','afcbdc','deedf6','bdcfe6')) if j==0 else '687795'
-                    g.face([prev[j],row[j],row[j+1],prev[j+1]],col,False)
-            prev=row
-        # Share all six vertices of each end section. A separate return,
-        # even a short distance away, exposes a vertical edge from above.
+        for i in range(401):
+            y=-73+i*.3975
+            peak=22+6*sin(.104*y)+4*cos(.271*y)
+            if s<0:
+                summit=34.76-.029*(y-46.4)**2
+                peak=max(peak,summit)
+            peak+=.28*cos(y*1.23)+rng.uniform(-.37,.37)
+            row=[(s*(159-t+.27*sin(y+t)+rng.random()*.44),y,
+                  peak*(1-t*.0575)+rng.uniform(-.38,.38)) for t in range(21)]
+            if i==0:
+                first=prev=(row,[snow(p) for p in row])
+            else:
+                prev=slope(prev,row)
+        # The two returns reuse every adjoining position and colour.
         for endpoint,sgn in ((first,-1),(prev,1)):
             last=endpoint
             for j in range(1,50):
                 t=j/49
                 blend=min(1.,j/8)
                 blend*=blend*(3-2*blend)
-                depth=endpoint[0][1]+sgn*j*1.467
+                depth=endpoint[0][0][1]+sgn*j*1.467
                 peak=(19.34+4.86*cos(j*.336)+2.17*sin(j*.842))*(1-t*t)-t*5
                 row=[]
-                for m,(ex,_,ez) in enumerate(endpoint):
-                    target=s*(159-4*m+2.57*sin(j*.38+m*.15))
-                    z=peak*max(0.,1-.23*m)-max(0,m-4)*4.53
+                for m,(ex,_,ez) in enumerate(endpoint[0]):
+                    target=s*(159-m+2.57*sin(j*.38+m*.0375))
+                    z=peak*max(0.,1-.0575*m)-max(0,m-16)*1.1325
                     row.append((ex+(target-ex)*blend,depth,ez+(z-ez)*blend))
-                for m in range(5):
-                    col=('b1cee0','7b8fac','7485a2','71829e','6f809a')[m]
-                    g.face([last[m],row[m],row[m+1],last[m+1]],col,False)
-                last=row
+                last=slope(last,row)
 
 
 def build(g):

@@ -1,5 +1,5 @@
 """Scene 2. Street-facing shop bays, display brackets and the east return."""
-from math import atan2, cos, hypot, pi, sin
+from math import atan2, cos, exp, hypot, pi, sin, tanh
 
 
 class Wall:
@@ -32,166 +32,230 @@ class Wall:
         self.plane(x, d, z, w, h, [lower, lower, upper, upper])
 
 
+def tint(color, gain):
+    return bytes(max(0, min(255, round(k*gain))) for k in bytes.fromhex(color)).hex()
+
+
+def enamel(f, x, d, z, w, h, color, nx, ny, light):
+    """A single surface with shared colour samples; no transparent overlays."""
+    grid = []
+    for j in range(ny+1):
+        v = j/ny
+        row = []
+        for i in range(nx+1):
+            u = i/nx
+            row.append((f.p(x+w*(u-.5), d, z+h*(v-.5)), tint(color, light(u,v))))
+        if j:
+            for i in range(nx):
+                pts, rgb = zip(grid[i], grid[i+1], row[i+1], row[i])
+                f.g.face(list(pts), list(rgb))
+        grid = row
+
+
 def compressor(f, x, z, twin=False, back=-.22):
-    """The deep vent rims are separate from the condenser housing."""
+    # Slightly dished enamel panel with a dark inset fan, as in B17.
     b = f.box
-    b(x, back-.16, z, 1.20, .37, .89, '645f60')
+    b(x, back-.16, z, 1.20, .37, .89, '474247')
+    enamel(f, x, back-.355, z, 1.185, .873, '635e60', 8, 6,
+           lambda u,v: .93+.09*sin(pi*u)*sin(pi*v)+.09*v-.042*cos(9*u+3*v))
     b(x, back-.19, z-.462, 1.24, .425, .05, '302c32')
     for dx in (-.445, .445):
         b(x+dx, back-.17, z-.52, .052, .39, .07, '484247')
+        for dz in (-.345,.345):
+            f.plane(x+dx*1.15, back-.365, z+dz, .023, .022, '8c8281')
     if twin:
-        b(x-.34, back-.353, z, .325, .02, .735, '302d34')
-        for i in range(6):
-            b(x-.478+.055*i, back-.367, z, .017, .02, .73, '605457')
+        b(x-.34, back-.368, z, .325, .026, .735, '26242a')
+        for i in range(8):
+            b(x-.48+.04*i, back-.389, z, .014, .02, .73, '504c50')
     for dz in ((-.205, .205) if twin else (0,)):
-        u, h, r = x+(.138 if twin else .045), z+dz, (.177 if twin else .315)
-        for d, radius, color in ((.37, r, '373339'), (.382, r*.84, '211e27'),
-                                 (.406, r*.26, '625b5d')):
-            f.pipe([(u, back-d+.045, h), (u, back-d, h)], radius, color, 20)
-        for i in range(7):
-            a = i*2*pi/7
-            f.g.face([f.p(u+r*s*cos(a+t), back-.39, h+r*s*sin(a+t))
-                      for s, t in ((.17, 0), (.69, .32), (.8, .58), (.22, .41))],
-                     '332f36')
-        for i in range(5):
-            y = .238*(i-2)
-            span = r * (.7-y*y)**.5
-            b(u, back-.415, h+r*y, 2*span, .011, .012, '29252a')
+        u, h, r = x+(.138 if twin else .098), z+dz, (.177 if twin else .301)
+        for d, radius, color in ((.373, r, '2b262c'), (.386, r*.89, '18171d'),
+                                 (.423, r*.26, '615d5e')):
+            f.pipe([(u, back-d+.045, h), (u, back-d, h)], radius, color, 24)
+        for i in range(10):
+            a = i*2*pi/10
+            f.g.face([f.p(u+r*s*cos(a+t), back-.398, h+r*s*sin(a+t))
+                      for s, t in ((.17, 0), (.69, .2), (.89, .47), (.22, .44))],
+                     ['241f26','29262a','1c1a1f','222026'])
+        for i in (-3,-2,2,3):
+            y = .209*i
+            span = r * (.77-y*y)**.5
+            b(u, back-.407, h+r*y, 2*span, .01, .009, '201f23')
 
 
-def awning(f, x, width, colors):
-    # The three curved glass panels fit between four tubular ribs.
-    arc = [(x, -.14-.565*sin(i*pi/14), 2.758+.532*cos(i*pi/14)) for i in range(8)]
+def awning(f, x, width, color):
+    # Sample the glancing light on the arc so it continues across each rib.
+    arc = []
+    for i in range(15):
+        t = pi*i/28
+        d, z = -.14-.565*sin(t), 2.758+.532*cos(t)
+        highlight = exp(-((t-1.04)/.185)**2)
+        gain = .86+.13*sin(2*t)+.28*highlight-.09*(i==14)
+        arc.append((d,z,tint(color,gain)))
     for i in range(3):
         a, b = x + width*(i/3-.5), x + width*((i+1)/3-.5)
-        for j, ((_, d, z), (_, dd, zz)) in enumerate(zip(arc, arc[1:])):
-            f.g.face([f.p(a, d, z), f.p(a, dd, zz), f.p(b, dd, zz), f.p(b, d, z)],
-                     colors[j//2])
+        for (d,z,c),(dd,zz,cc) in zip(arc,arc[1:]):
+            f.g.face([f.p(a,d,z), f.p(a,dd,zz), f.p(b,dd,zz), f.p(b,d,z)], [c,cc,cc,c])
     for i in range(4):
         u = x+width*(i/3-.5)
-        f.pipe([(u, d, z) for _, d, z in arc], .02, '867663', 6)
+        f.pipe([(u,d,z) for d,z,_ in arc], .019, '5e5549', 8)
         f.box(u, -.41, 2.73, .036, .58, .04, '3b3536')
-    f.box(x, -.686, 2.733, width+.035, .068, .065, '302c32')
+    f.box(x, -.686, 2.733, width+.035, .068, .065, '262129')
     for u in (x-width/2, x+width/2):
-        for (_, d, z), (_, dd, zz) in zip(arc, arc[1:]):
-            f.g.face([f.p(u, -.14, 2.758), f.p(u, d, z), f.p(u, dd, zz)], colors[-1])
+        for (d,z,_),(dd,zz,_) in zip(arc,arc[1:]):
+            f.g.face([f.p(u,-.14,2.758),f.p(u,d,z),f.p(u,dd,zz)], tint(color,.64))
 
 
-def sticker(f, x, d, z, green):
-    # Same paper artwork as the two upper notices across the street.
-    # Both are visible face-on in the second clip at 02:25 and 01:45.
-    w, h = (.431, .603) if green else (.361, .502)
-    f.plane(x,d,z,w,h,'59633f' if green else '2c2529')
+def sticker(f, x, d, z, flyer):
+    # The red and white notice on the third window is the lower right
+    # decal from the opposite shop, visible in B145 and B146.
+    w, h = (.431, .603) if flyer==1 else (.361, .502)
+    f.plane(x,d,z,w,h,'59633f' if flyer==1 else '2c2529')
     f.g.panel([f.p(x+u*(w-.016),d-.009,z+v*(h-.017)) for u,v in
                ((-.5,-.5),(.5,-.5),(.5,.5),(-.5,.5))],
-              'flyer1' if green else 'flyer0',.03,.97,.03,.97)
+              'flyer'+str(flyer),.03,.97,.03,.97)
 
 
-def storefront(f, x, width, entrance, canopy):
+def glazing(f, x, d, z, w, h, color, glint, skylight=False):
+    # Broad sky return under the transom, a small reflected light at
+    # the head of selected panes, and a darker lower reflection.
+    def response(u, v):
+        spot = glint*exp(-((u-.692)/.22)**2-((v-.913)/.061)**2)
+        horizon = .048*tanh(28*(v-.585))
+        sky = .047*cos(6.3*u+1.35*v+x*3.2)+.035*sin(8*v+u*1.2)
+        if skylight:
+            sky += .118*exp(-((v-.911)/.094)**4)
+        return .95+horizon+sky+spot-.145*exp(-v*9)
+    enamel(f,x,d,z,w,h,color,7,14,response)
+
+
+def storefront(f, x, width, entrance, canopy, color_decal):
     """The glass, metal frame, header and tile returns have distinct depths."""
     b = f.box
     w = width-.5
     if entrance:
-        b(x, -.035, 1.485, w, .09, 2.75, '2d292b')
+        b(x, -.035, 1.405, w, .09, 2.59, '302b2d')
         for i in range(4):
             u = x+w*(i/4-.375)
-            d = -.103 if i in (1,2) else -.088
-            f.fade(u, d, 1.113, w/4-.081, 1.89, '45424b', ('696670','625e66','69656a','6a6367')[i])
-            f.plane(u, d-.003, 1.927, w/4-.083, .262, '635e68')
+            d = -.115 if i in (1,2) else -.097
+            glazing(f,u,d,1.158,w/4-.066,1.986,('54505a','504c54','57535a','534f56')[i],.033,True)
             if i in (1, 2):
                 off = (1 if i == 1 else -1)*(w/8-.076)
                 b(u+off, d-.042, 1.10, .023, .074, .324, '29242b')
                 b(u+off, d-.087, 1.10, .02, .016, .32, '65616a')
             if canopy and i in (0, 2):
-                sticker(f, u, d-.011, 1.25+i*.071, i == 2)
-        b(x, -.112, 2.424, w, .078, .436, '756555')
+                sticker(f, u, d-.02, 1.25+i*.071, int(i==2))
+        b(x, -.112, 2.424, w, .078, .436, '51443a' if canopy else '353034')
         if not canopy:
-            sticker(f, x-.37*w, -.125, .864, False)
-            sticker(f, x-.37*w, -.126, 1.414, True)
+            sticker(f,x-.37*w,-.125,.864,0)
+            sticker(f,x-.37*w,-.126,1.414,1)
         for i in range(8):
             u = x+w*(i/8-.4375)
-            f.fade(u, -.157, 2.423, w/8-.024, .328, ('343447', '3e3d4e', '37384a')[i%3],
-                   '666172' if i in (1,6) else '333242')
+            enamel(f,u,-.163,2.423,w/8-.021,.336,('343444','38394a','383849')[i%3],5,6,
+                   lambda a,b: .88+.12*b+(.44 if i in (1,3,7) else .08)
+                   *exp(-((a-.64)/.30)**2-((b-.784)/.235)**2))
+        for i in (2,6):
+            b(x+w*(i/8-.5),-.172,2.424,.063,.038,.408,'433935' if canopy else '2d292e')
         b(x, -.11, .133, w+.01, .14, .048, '857975')
     else:
-        b(x, -.033, 1.41, w, .082, 2.58, '756f73')
+        b(x, -.033, 1.41, w, .082, 2.58, '6a666c')
         for i in range(3):
             u = x+w*(i/3-1/3)
-            f.fade(u, -.078, 1.485, w/3-.073, 1.94, '282632',
-                   ('38343d', '3a3947','454455')[i])
-            f.fade(u, -.082, 2.394, w/3-.048, .109, '454451', '363441')
-            f.plane(u, -.084, .628, w/3-.048, .206, '2a2831')
-        b(x, -.081, .333, w, .105, .446, '443f44')
+            glazing(f,u,-.089,1.504,w/3-.058,1.932,('3b383e','343447','383947')[i],
+                    (.053,.414,.237)[i])
+        b(x, -.081, .333, w, .105, .446, '423e43')
         b(x, -.095, .192, w-.022, .132, .125, '35313b')
-        b(x, -.096, 2.654, w+.025, .077, .224, '36323a')
+        b(x, -.096, 2.623, w+.025, .077, .219, '36323a')
         b(x, -.135, .556, w+.012, .086, .054, '787477')
-    if canopy and not entrance:
-        sticker(f, x-.39*w, -.106, 1.26, False)
-        f.plane(x-.39*w, -.12, 1.4, .24, .062, '782a31')
+    if canopy and not entrance and color_decal:
+        sticker(f, x-.39*w, -.106, 1.26, 3)
     if canopy:
         awning(f, x, w+.027, canopy)
 
 
-def shops(f, count, colors, offset=0):
+def tiled(f, u, w, start):
+    # Header and reveals use the same glaze and horizontal bed joints.
+    # A recessed continuous mortar bed avoids crossed coplanar grid lines.
+    n = max(1,round(w/.148))
+    h = .132*(24-start)
+    base = .108+.132*start
+    f.box(u,-.046,base+h/2,w,.151,h,'514c54')
+    for i in range(n):
+        x = u + w*((i+.5)/n-.5)
+        for j in range(start,24):
+            shade = .99+.029*sin(82*x+23.4*j)+.021*sin(4*x-.81*j)
+            if j < 3:
+                shade -= .047*(3-j)
+            color = tint('6a6670',shade)
+            f.fade(x,-.132,.174+j*.132,w/n-.007,.123,tint(color,.97),tint(color,1.034))
+
+
+def fascia(f, x, step, color, gold):
+    b = f.box
+    b(x,-.108,5.153,step-.015,.245,1.381,'716968')
+    enamel(f,x,-.242,5.153,step-.134,1.248,color,12,5,
+           lambda u,v: .92+.036*cos(4*u+3*v)+.034*sin(9*u-2*v)-.05*v)
+    for u in (x-step*.364,x+step*.364):
+        b(u,-.149,4.447,.114,.164,.15,'544b4b')
+    b(x,-.087,3.84,step-.014,.14,1.216,'22202a')
+    for k in range(12):
+        c = ('704912' if gold else '611e24') if 4 <= k < 8 else '214054'
+        z = 3.285+k*.101
+        b(x,-.174,z,step-.003,.075,.095,tint(c,.82))
+        f.fade(x,-.22,z+.002,step-.004,.086,tint(c,.87),tint(c,1.08))
+
+
+def shops(f, colors, offset=0):
     b, l = f.box, f.length
-    # The first two bays carry the display and the paired sliding doors.
-    cuts = [0, 4.10, 7.88, 11.55, 15.64, l] if count == 5 else [0, l]
-    b(l/2, -.026, 3.005, l, .121, .535, '6e6a74')
+    count = len(colors)
+    # The shop wraps around the corner. Two narrower signboards share
+    # the return above the blue awning, before the first white vent.
+    cuts = [0, 4.10, 7.88, 11.55, 15.64, l] if count==5 else [0, l*.52, l]
     for i in range(count+1):
         u, w = cuts[i], .50
         if i in (0, count):
             u += .125 if i == 0 else -.125
             w = .25
-        b(u, -.046, 1.674, w, .151, 3.132, '676672')
-        for j in range(23):
-            f.plane(u, -.131, .21+j*.132, w, .011, '4c4853')
-        for j in range(1, round(w/.125)):
-            f.plane(u-w/2+j*.125, -.133, 1.67, .009, 3.118, '53505d')
+        tiled(f,u,w,0)
         b(u, -.106, .164, w+.004, .133, .096, '555159')
-    green = ('467348','365d3c','27472c','21362a')
-    red = ('9b4c4c','8d363c','6d2930','4b262c')
-    blue = ('435478','2d3e65','29375b','1e253e')
     for i in range(count):
         j = i+offset
         step = cuts[i+1]-cuts[i]
         x = cuts[i]+step*.5
-        storefront(f, x, step, j in (1,4), {1:green, 3:red, 5:blue}.get(j))
-        b(x, -.108, 5.153, step-.015, .245, 1.381, '7c7774')
-        darker = bytes(int(v*.69) for v in bytes.fromhex(colors[i])).hex()
-        f.fade(x, -.239, 5.153, step-.134, 1.248, colors[i], darker)
-        for k in range(12):
-            c = ('82531e' if j == 1 else '7a2228') if 4 <= k < 8 else '2b5364'
-            b(x, -.124, 3.285+k*.101, step-.003, .182, .092, c)
-    b(l/2, -.158, 4.462, l-.01, .24, .064, '4c4141')
-    for j in ((0,1,2,4) if count > 1 else (0,)):
+        tiled(f,x,step-.5,20)
+        storefront(f,x,step,j in (1,4),{1:'29462d',3:'602228',6:'25345b'}.get(j),j==3)
+        fascia(f,x,step,colors[i],j==1)
+    b(l/2,-.103,4.462,l-.01,.194,.042,'342d31')
+    for j in ((0,1,2,4) if count>2 else (1,)):
         step = cuts[j+1]-cuts[j]
         x = cuts[j]+(.974 if j==0 else .781)
-        compressor(f, x, 3.864, j == 1)
-        if j in (0, 2) and count > 1:
-            b(x+1.165, -.357, 3.82, .52, .367, .649, '66605f')
-            b(x+1.237,-.548,3.83,.261,.039,.563,'34303b')
+        compressor(f,x,3.864,j==1 and count>2)
+        if j in (0,2) and count>2:
+            b(x+1.165,-.357,3.82,.52,.367,.649,'514b4d')
+            b(x+1.237,-.548,3.83,.261,.039,.563,'231f26')
             for k in range(9):
-                b(x+1.129+.027*k,-.574,3.83,.012,.024,.529,'787071')
-            for k in (0,1):
-                b(x+1.237,-.583,3.68+.303*k,.244,.016,.014,'554e53')
+                b(x+1.129+.027*k,-.574,3.83,.012,.024,.529,'373539')
+            for k in range(5):
+                b(x+1.237,-.588,3.63+.096*k,.244,.016,.014,'353236')
             for k in range(3):
-                z=2.915+k*.054
-                a=x+.396+.047*k
-                end=x+step-.42-.047*k
-                r=.18-.029*k
-                path=[(a,-.317,3.45)]
-                for j in range(8):
-                    t=pi*j/14
-                    path.append((a+r*(1-cos(t)),-.317,z+r*(1-sin(t))))
-                for j in range(8):
-                    t=pi*j/14
-                    path.append((end-r*(1-sin(t)),-.317,z+r*(1-cos(t))))
-                f.pipe(path+[(end,-.317,3.493)],.021,'26222a',10)
-            f.pipe([(x+.755+t*(step-1.429)/16,-.341,2.95-.132*sin(t*pi/16))
-                    for t in range(17)],.011,'211e25')
-            for u in (x+.899, x+step-.892):
-                b(u,-.331,2.967,.072,.138,.191,'5c555b')
-
+                z=2.915+k*.043
+                a=x+.638+.044*k
+                end=cuts[j+1]-.315-.044*k
+                r=.217-.034*k
+                path=[(a,-.284,3.454)]
+                for m in range(8):
+                    t=pi*m/14
+                    path.append((a+r*(1-cos(t)),-.284,z+r*(1-sin(t))))
+                for m in range(8):
+                    t=pi*m/14
+                    path.append((end-r*(1-sin(t)),-.284,z+r*(1-cos(t))))
+                f.pipe(path+[(end,-.284,3.308)],.018,'24212a',8)
+            f.pipe([(x+1.35+t*.75/17,-.305,2.937-.122*sin(t*pi/17)**2)
+                    for t in range(18)],.011,'211e25')
+            for u in (x+.986,cuts[j+1]-.714):
+                b(u,-.274,2.961,.072,.135,.145,'5c555b')
+            for u in (x+.68,cuts[j+1]-.36):
+                b(u,-.265,3.256,.166,.104,.043,'443b40')
 
 
 def display(g, kind, low, high, x0, x1, y0, y1):
@@ -259,50 +323,63 @@ def display(g, kind, low, high, x0, x1, y0, y1):
 
 
 def side_columns(f, count):
-    """The white lower vents, copper pipes and soffit have real relief."""
+    """The blue awning and the two signs turn the corner in A11/A124."""
     b, l = f.box, f.length
     w = l/count
+    end_shop = w*1.50
+    shops(Wall(f.g,f.p(0,0,0)[:2],f.p(end_shop,0,0)[:2]),('754717','67232a'),5)
     for i in range(count):
         u = w*(i+.5)
-        b(u, -.045, 7.218, w-.018, .116, 14.161, '645d5b')
-        b(u, -.232, 8.481, w-.2, .333, 11.19, '595653')
-        f.fade(u, -.405, 12.823, w-.211, 2.504, '595653', '372f2c')
-        b(u, -.346, 1.478, w-.123, .595, 2.747, '827875')
-        b(u, -.436, 2.848, w-.128, .246, .415, 'ad9d90')
-        for j in range(6):
-            a = u+(j-2.5)*(w-.218)/6
-            b(a, -.648, 1.32, .141, .027, 2.18, '372b2b')
-            b(a, -.65, 2.438, .087, .028, .065, '4b3c38')
-            b(a-.073, -.665, 1.332, .024, .024, 2.128, 'a19b93')
-        b(u, -.625, .192, w-.08, .126, .169, '7c6c62')
-        b(u, -.505, 2.73, w-.107, .356, .077, '86786e')
-        for z in (3.332, 3.796, 4.26):
-            f.pipe([(u-w/2, -.566,z), (u+w/2, -.566,z)], .041, 'bd6e42')
-        for z in (10.21, 12.921, 14.542):
-            b(u, -.363, z, w-.32, .27, .131, '514944')
-        b(u-w/2+.033, -.254, 7.449, .467, 1.202, 14.70, '564852' if i==0 else '908173')
-        for z in (3.005, 6.167, 9.337, 12.507):
-            b(u-w/2+.033, -.858, z, .466, .025, .024, '584f47')
+        start = max(w*i,end_shop)
+        bay = (i+1)*w-start
+        low = 5.862 if i<2 else 2.886
+        b(u,-.045,(14.298+low)/2,w-.018,.116,14.298-low,'645d5b')
+        b(u,-.232,(14.096+low)/2,w-.2,.333,14.056-low,'575454')
+        f.fade(u,-.411,12.823,w-.211,2.504,'575454','423d39')
+        if bay>0:
+            m = start+bay*.5
+            if i==1:
+                b(m,-.232,4.351,bay-.19,.333,3.05,'525051')
+            b(m,-.346,1.478,bay-.123,.595,2.747,'a19a91')
+            b(m,-.436,2.848,bay-.128,.246,.415,'b7ab9e')
+            slots = round(8*bay/w)
+            for j in range(slots):
+                s = m+((j+.5)/slots-.5)*(bay-.32)
+                b(s,-.648,1.32,.189,.027,2.18,'382f30')
+                b(s,-.65,2.438,.118,.028,.065,'695954')
+                b(s-.103,-.665,1.332,.032,.024,2.128,'c0b9ac')
+            b(m,-.625,.192,bay-.08,.126,.169,'71675f')
+            b(m,-.505,2.73,bay-.107,.356,.077,'978a80')
+        x = i*w+.033
+        foot = 5.849 if i<2 else .099
+        b(x,-.254,(14.799+foot)/2,.467,1.202,14.799-foot,'685956' if i==0 else '8a7e73')
+        for z in (3.005,6.167,9.337,12.507):
+            if z>foot:
+                b(x,-.858,z,.466,.025,.024,'655950')
         for z in (6.67,9.74,12.71):
-            a=u-w/2+.315
+            a = x+.282
             b(a,-.716,z,.122,.542,.159,'60504e')
-            b(a+.125,-.998,z,.508,.173,.265,'977451')
-            b(a+.125,-1.09,z,.421,.033,.195,'dfac7c')
-            b(a+.125,-1.111,z-.062,.379,.021,.044,'f0c88c')
-        a = u-w/2+.214
-        f.pipe([(a,-.784,3.351), (a,-.865,3.482), (a,-.865,12.602),
-                (a,-.84,12.692), (a,-.354,12.713)], .046, 'b76641')
-        for z in (3.795, 7.338, 11.922):
-            b(a, -.822, z, .142, .185, .064, '564437')
+            b(a+.068,-.998,z,.468,.203,.316,'a38b6e')
+            f.fade(a+.068,-1.112,z,.424,.247,'af9478','e9d6ac')
+        if i:
+            a = x+.181
+            bottom = 5.864 if i<2 else 3.351
+            f.pipe([(a,-.784,bottom),(a,-.865,bottom+.131),(a,-.865,12.602),
+                    (a,-.84,12.692),(a,-.354,12.713)],.044,'945434')
+            for z in (3.795,7.338,11.922):
+                if z>bottom:
+                    b(a,-.822,z,.116,.158,.054,'634937')
+    for z in (3.332,3.796,4.26):
+        f.pipe([(end_shop,-.566,z),(l,-.566,z)],.041,'9e5b37')
     # Slender illuminated projecting panels in front of the larger
     # vertical display. Their edge is visible from across the crossing.
     end = l-.116
     for h in (6.44,10.0,13.63):
         b(end-.05,-.577,h,.16,.68,.115,'353343')
     b(end,-1.588,10.04,.267,1.763,8.253,'292333')
-    for i,(base,bar,accent) in enumerate((('ece557','fce6ab','effad4'),
+    for i,(base,bar,accent) in enumerate((('fcfa65','c3d2b4','f2fdd8'),
                                         ('423557','b4357c','4f72a5'),
-                                        ('ece943','eb3791','879f4f'))):
+                                        ('faf762','f25399','88ac58'))):
         z = 7.35+i*2.684
         for face in (-1,1):
             q=end+face*.146
@@ -313,9 +390,12 @@ def side_columns(f, count):
                 f.g.panel([f.p(q+face*.041,-1.60+face*t,z+v) for t,v in
                            ((-.696,-.767),(.696,-.767),(.696,1.074),(-.696,1.074))],
                           'portrait',.162,.745,.224,.919)
-            else:
-                b(q+face*.039,-1.572,z+.17,.012,1.13,.074,'f6e6a4')
-    b(l/2, -.458, 15.415, l+.16, 1.459, 1.87, '5d4d43')
+            elif i==0:
+                b(q+face*.039,-1.611,z+.803,.012,1.613,.668,'674498')
+                b(q+face*.039,-1.611,z+.104,.012,1.613,.203,'fffcde')
+    b(l/2,-.458,15.415,l+.16,1.459,1.87,'5d4d43')
+    b(l*.318,-1.24,15.38,.257,.17,.544,'625749')
+    b(l*.318,-1.421,15.51,1.16,.335,.151,'3b3431')
     b(l/2,-.31,16.586,l-.12,.71,.50,'3e3742')
     b(l/2, -.887, 16.673, l+.178, 1.016, .12, '292328')
     for i in range(4):
@@ -405,13 +485,13 @@ def alley(g):
     u=4.00
     b(u,-.086,1.028,2.121,.16,1.88,'181b2b')
     for j in range(4):
-        f.fade(u+(j-1.5)*.513,-.18,1.032,.498,1.863,'292532','283550')
-    for z in (.579,.809):
+        glazing(f,u+(j-1.5)*.513,-.18,1.032,.498,1.863,'282c3c',.057)
+    for z in (.603,.809):
         b(u,-.196,z,2.04,.033,.103,'661728')
     b(u,-.265,1.012,.028,.16,.48,'706650')
-    f.plane(3.223,-.204,1.321,.28,.356,'1d1a2a')
-    sticker(f,3.228,-.211,.961,True)
-    u=3.942
+    f.plane(3.223,-.204,1.526,.326,.416,'1d1a2a')
+    sticker(f,3.228,-.211,1.134,1)
+    u=3.817
     b(u,-.686,2.372,2.179,.209,.673,'15332f')
     for bias in (-.797,.799):
         b(u+bias,-.345,2.315,.092,.674,.142,'272938')
@@ -482,10 +562,16 @@ def build(g):
     g.box((14.3,14.2,45.318),(9.74,11.8,3.122),'393f48')
     f=Wall(g,(0,0),(l,0))
     g.group('东侧 · 白釉砖商铺与空调机组')
-    shops(f,5,('62412e','712431','812832','915d1e','702532'))
+    shops(f,('523523','652226','711e24','774713','631e22'))
+    # Close the mitred edge between the two perpendicular shop fronts.
+    f.box(l+.057,-.057,1.67,.136,.136,3.128,'635f64')
+    f.box(l+.108,-.108,5.15,.244,.244,1.385,'6e6564')
+    for k in range(12):
+        f.box(l+.103,-.103,3.285+k*.101,.223,.223,.094,
+              '562126' if 4<=k<8 else '203849')
     for z in (7.38,10.574,13.771,16.966,20.161,23.355,26.55,29.74,32.935,36.13,39.325):
         f.plane(l/2,-.012,z,l,.022,'42393b')
-    lit_windows(f,17.51,20.53,[8.31,11.31,14.31,18.18,29.84,33.15,36.46,39.51],4,12,.91)
+    lit_windows(f,17.54,19.208,[11.31,14.31,16.69,29.84,33.15,36.46,39.51],3,12,.87)
     for z in (8.52,19.843):
         f.fade(9.86,-.026,z-.35,18.21,.921,'61595a','302934')
     short=Wall(g,outline[-1],outline[0])
