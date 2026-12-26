@@ -30,6 +30,7 @@ const setup = {
   30: () => import('./summer.js'),
   31: () => import('./scene31.js'),
   32: () => import('./scene32.js'),
+  33: () => import('./scene33.js'),
 }
 
 // Start independent requests during model transfer. The normal setup calls
@@ -58,7 +59,7 @@ function supportsReversedDepth(gl) {
   return sceneSamples(gl, true) >= sceneSamples(gl)
 }
 
-function createRenderer(canvas, bloom, auxiliaryCamera, offscreen) {
+function createRenderer(canvas, bloom, auxiliaryCamera, offscreen, hardwareDepth) {
   // HDR, refraction and depth of field use a multisampled scene target.
   // Only the final full-screen pass needs to draw directly to the canvas.
   const context = (element, direct) => element.getContext('webgl2', {
@@ -79,8 +80,12 @@ function createRenderer(canvas, bloom, auxiliaryCamera, offscreen) {
   // lighting shaders. Only switch with a floating point depth attachment.
   // Keep the existing convention for reflection and shadow cameras.
   const reversed = Boolean(bloom && !auxiliaryCamera && supportsReversedDepth(gl))
+  // Multisampled lane markings in 33 need an individual depth per sample.
+  // Use native interpolation on 24-bit targets to avoid writing gl_FragDepth
+  // once for a whole pixel where a thin stripe meets the road at a low angle.
+  const native = hardwareDepth && gl.getParameter(gl.DEPTH_BITS) >= 24
   return new WebGLRenderer({
-    canvas, context: gl, reversedDepthBuffer: reversed, logarithmicDepthBuffer: !reversed,
+    canvas, context: gl, reversedDepthBuffer: reversed, logarithmicDepthBuffer: !reversed && !native,
   })
 }
 
@@ -101,7 +106,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
   const planarReflection = ['11', '24', '25', '27', '29'].includes(scene.code)
   const auxiliaryCamera = planarReflection || scene.code === '6' || model.scene.userData.relight
   const offscreen = Boolean(extras?.setupUndersea || extras?.createCoastLens)
-  const renderer = createRenderer(element, bloom, auxiliaryCamera, offscreen)
+  const renderer = createRenderer(element, bloom, auxiliaryCamera, offscreen, scene.code === '33')
   const canvas = renderer.domElement
   const gl = renderer.getContext()
   const queue = createFrameQueue(gl)
@@ -138,6 +143,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
     ?? extras?.setupSummer?.(model)
     ?? extras?.setupMill?.(model)
     ?? extras?.setup32?.(model, world, renderer, signal)
+    ?? extras?.setup33?.(model)
   if (!calibration) await applyIrradiance(model.scene, scene.code)
   signal?.throwIfAborted()
   stabilizeEdges(model)
@@ -156,6 +162,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
   // Refinement renders the raw world. It would replace the lens image
   // when the animated water goes out of view and the camera stops.
   const accumulation = lensPass ? null : createAccumulation(renderer, world, camera, composer)
+  const slowSlides = scene.code === '33' && renderer.extensions.has('EXT_color_buffer_float')
   camera.rotation.order = 'YXZ'
   const direction = new Vector3()
   const startLens = 18 / (reference * Math.tan(MathUtils.degToRad(initial.fov / 2)))
@@ -185,9 +192,9 @@ export async function createViewer(element, scene, buffer, { calibration = false
     // movement, before the stationary accumulation pass can help.
     const extent = Math.max(innerWidth, innerHeight)
     const fineLines = ['1', '2', '3', '5', '6', '7', '8', '9', '11', '12', '13', '14',
-      '15', '16', '17', '18', '19', '20', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', '32'].includes(scene.code)
-    // Reeds and grass blades are only a couple of pixels across.
-    const target = ['12', '29', '31'].includes(scene.code) ? 3200 : 2560
+      '15', '16', '17', '18', '19', '20', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '33'].includes(scene.code)
+    // Reeds, blades and thin roadside signs are only a few pixels wide.
+    const target = ['12', '29', '31', '33'].includes(scene.code) ? 3200 : 2560
     const ratio = fineLines ? Math.max(devicePixelRatio, target / extent) : devicePixelRatio
     const scale = Math.min(ratio, 2, 3840 / extent)
     width = Math.max(1, Math.round(innerWidth * scale))
@@ -198,7 +205,15 @@ export async function createViewer(element, scene, buffer, { calibration = false
     if (composer) composer.setSize(width, height)
     projection()
   }
+  function setPose(pose) {
+    camera.position.fromArray(pose.position)
+    camera.quaternion.fromArray(pose.quaternion).normalize()
+    lens = 18 / (reference * Math.tan(MathUtils.degToRad(pose.fov / 2)))
+    projection()
+  }
+  const route = extras?.createRoute?.(setPose, animate, canvas)
   function reset() {
+    route?.reset()
     camera.position.fromArray(initial.position)
     camera.quaternion.fromArray(initial.quaternion).normalize()
     lens = startLens
@@ -225,11 +240,19 @@ export async function createViewer(element, scene, buffer, { calibration = false
     invalidate()
   }
   function render() {
+    route?.tick()
     // Leave dirty set while the GPU is busy so the latest input wins.
     if (gl.isContextLost() || !queue.canDraw(dirty, performance.now())) return
     if (animate ? !animate(camera, dirty) : !dirty) {
       if (dirty || !accumulation?.refine()) return
     } else {
+      // When only the two prints change, leave the last resolved frame in
+      // place until the next one is ready. A raw redraw would make the
+      // whole skyline lose its stationary antialiasing every eight seconds.
+      if (!dirty && slowSlides) {
+        accumulation.begin(false)
+        return
+      }
       if (dirty) cull?.(camera, width, height)
       if (lensPass) lensPass.render(camera)
       else if (composer) composer.render()
@@ -246,6 +269,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
   resize()
   reset()
   function dispose() {
+    route?.dispose()
     queue.dispose()
     lensPass?.dispose()
     stageFloor?.dispose()
@@ -259,5 +283,5 @@ export async function createViewer(element, scene, buffer, { calibration = false
   canvas.addEventListener('webglcontextrestored', resize, { signal })
   // Compile only programs needed by the initial culled view.
   render()
-  return { canvas, render, reset, zoom, drag, rotate, move }
+  return { canvas, render, reset, zoom, drag, rotate, move, setPose, route }
 }

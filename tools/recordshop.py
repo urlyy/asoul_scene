@@ -166,13 +166,13 @@ def plane(x,y,z,w,h,c):
     a,b=w/2,h/2
     quad([(x-a,y,z-b),(x+a,y,z-b),(x+a,y,z+b),(x-a,y,z+b)],c)
 
-def print_face(name,x,y,z,w,h,rad=0):
+def print_face(name,x,y,z,w,h,rad=0,ext='.png'):
     # A single decal on the actual face of a frame, including its corner radii.
     outline=rounded(w/2,h/2,rad)
     points.extend([(x+a,y,z+b) for a,b in outline])
     faces.append(tuple(range(len(points))))
     uv.extend([(.5+a/w,.5+b/h) for a,b in outline])
-    finish(name,paint(name,name+'.png'))
+    finish(name,paint(name,name+ext))
 
 def blend(a,b,f):
     f=min(1,max(0,f))
@@ -367,34 +367,66 @@ def cabinet():
 
 def marquee():
     group('06 | 枝江音像店 · 雨篷与灯箱')
-    box(.1,.192,3.605,6.93,.37,2.06,'201e29')
-    box(.086,-.158,2.694,6.8,.663,.147,'211b21',.025)
-    box(.086,-.48,2.703,6.79,.024,.086,'321f25')
+    # Recessed wall, return and a fourteen-bay cornice as in scene 33,
+    # fitted to this shop's existing pillars and the original store sign.
+    box(.1,.192,3.315,6.93,.37,1.442,'201e29')
+    field(-3.36,3.565,-.002,2.741,3.991,
+          lambda x,z:add('251f2a',(45,22,16),exp(-6.81*(z-2.74))),6,24)
+    box(.086,-.158,2.691,6.8,.663,.103,'271f27',.014)
+    field(-3.302,3.474,-.493,2.655,2.733,
+          lambda x,z:blend('6b4439','32212a',(z-2.655)/.078),6,2)
     for i in range(14):
         x=-3.035+.461*i
-        box(x,-.283,2.621,.442,.414,.03,'56332a',.04)
-        box(x,-.283,2.605,.428,.401,.019,'c67642',.037)
+        box(x,-.285,2.641,.436,.445,.048,'553329',.019)
+        # Front and back lips, and closed metal returns on both sides.
+        box(x,-.505,2.616,.411,.012,.023,'cc8153',.003)
+        box(x,-.23,2.604,.398,.014,.041,'a85736',.003)
+        for a in (-1,1):
+            quad([(x+a*.205,-.511,2.606),(x+a*.198,-.23,2.583),
+                  (x+a*.198,-.23,2.624),(x+a*.205,-.502,2.624)],'bb724b')
     finish('门楣与十四道灯框')
     for i in range(14):
         x=-3.035+.461*i
-        box(x,-.283,2.591,.414,.389,.024,'ff9d53',.032)
-        outline=rounded(.202,.185,.026)
-        start=len(points)
-        points.extend([(x+a,-.283+b,2.578) for a,b in outline])
-        face(tuple(range(start+len(outline)-1,start-1,-1)),'ffbd9b',False)
+        # Continuous tilted diffusers, with warm, narrower front edges.
+        quad([(x-.205,-.511,2.606),(x-.198,-.23,2.583),
+              (x+.198,-.23,2.583),(x+.205,-.511,2.606)],'ffbd9b')
+        quad([(x-.205,-.512,2.606),(x+.205,-.512,2.606),
+              (x+.205,-.512,2.615),(x-.205,-.512,2.615)],'ffa663')
     finish('琥珀灯排',amber)
-    box(-.012,-.174,3.454,3.996,.32,1.31,'211c26',.02,1)
-    box(-.012,-.35,3.4,3.758,.064,1.133,'6c4d43',.02,1)
+    box(-.012,-.174,3.454,3.996,.364,1.31,'211c26',.02,1)
+    box(-.012,-.371,3.4,3.814,.076,1.166,'433840',.024,1)
+    box(-.012,-.404,3.4,3.766,.042,1.141,'725850',.021,1)
+    box(-.012,-.416,2.823,3.751,.014,.009,'f6d7ae',.002)
     for i in range(4):
         x=-1.197+i*.79
         pole(x,-.211,4.095,4.326,.027,ebony)
-        rod((x,-.211,4.326),(x*1.055,-.516,4.414),.025,steel)
-        rod((x*1.055,-.516,4.414),(x*1.055,-.472,4.298),.059,steel,12,.069)
+        rod((x,-.211,4.326),(x*1.037,-.516,4.414),.023,'383a47')
+        rod((x*1.037,-.516,4.414),(x*1.037,-.472,4.298),.053,steel,16,.066)
+        rod((x*1.037,-.472,4.298),(x*1.037,-.469,4.291),.056,'e4dcc4',16)
     finish('灯箱 · 上沿射灯')
-    print_face('shop',-.012,-.383,3.4,3.752,1.126,.018)
-    box(-.012,.025,4.45,6.44,.137,1.484,'20283c')
+    print_face('shop',-.012,-.429,3.4,3.752,1.126,.018)
+    # The whole print sits behind the lamp stems, without stretching or
+    # baking those stems into its artwork. Three braced mounts support the case.
+    u,w=-.012,6.2
+    h=w*893/2188
+    z=4.063+h/2
+    box(.102,.508,5.343,6.928,.253,2.808,'1b2231')
+    box(.102,1.448,6.512,6.93,1.757,.428,'191f2e')
+    box(.102,1.364,6.759,6.969,1.988,.071,'272d40',.015)
+    for k in (-.41,0,.41):
+        x=u+k*w
+        for side in (-1,1):
+            box(x,.266,z+side*h*.35,.099,.305,.096,'576076')
+            rod((x,.398,z+side*h*.14),(x,.145,z+side*h*.35),.036,'444858')
+    box(u,.072,z,6.474,.212,h+.269,'1c1d2b',.027,1)
+    box(u,-.049,z,6.306,.045,h+.108,'414251',.011,1)
+    box(u,-.072,z,6.235,.018,h+.038,'1f2639',.007,1)
+    for side in (-1,1):
+        box(u+side*3.279,.121,z,.102,.29,h+.197,'442c32')
+        for i in range(29):
+            box(u+side*3.284,-.033,z+(i-14)*.092,.1,.028,.068,'563039',.007,0)
     finish('二楼广告框')
-    print_face('music',-.012,-.045,4.452,6.2,1.343)
+    print_face('music',u,-.085,z,w,h,ext='.jpg')
 
 def street():
     group('07 | 路面、侧石及树池')

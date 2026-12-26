@@ -208,14 +208,15 @@ async function controls(page, result) {
   })
   const start = await pose()
   assert.deepEqual(start.position, (await loadCamera(result.code)).position, '初始位置与默认机位不符')
-  const animated = ['5', '23', '24', '25', '28', '29', '30', '31'].includes(result.code)
+  const animated = ['5', '23', '24', '25', '28', '29', '30', '31', '33'].includes(result.code)
   if (animated) {
     await page.waitForTimeout(300)
     result.animation = difference(initial, await snapshot(page))
     // In 31 only a passing sail tip enters the top of the frame. Allow
     // one quarter-turn for the next blade to come into view.
-    if (result.code === '31') {
-      const deadline = Date.now() + 8500
+    // In 33 the central displays change together every nine seconds.
+    if (result.code === '31' || result.code === '33') {
+      const deadline = Date.now() + (result.code === '33' ? 9300 : 8500)
       while (!result.animation && Date.now() < deadline) {
         await page.waitForTimeout(400)
         result.animation = difference(initial, await snapshot(page))
@@ -223,6 +224,23 @@ async function controls(page, result) {
     }
     assert.deepEqual(await pose(), start, '动画播放时相机发生偏移')
     assert(result.animation > 0, '静止机位下没有检测到动画')
+  }
+  if (result.code === '33') {
+    await page.keyboard.press('p')
+    await frames(page)
+    const first = await pose()
+    await page.waitForTimeout(360)
+    await frames(page)
+    assert.notDeepEqual((await pose()).position, first.position, 'P 未启动运镜')
+    await page.keyboard.press('p')
+    await frames(page)
+    const paused = await pose()
+    await page.waitForTimeout(240)
+    await frames(page)
+    assert.deepEqual(await pose(), paused, 'P 未暂停运镜')
+    await page.keyboard.press('r')
+    await frames(page)
+    assert.deepEqual(await pose(), start, '运镜后未能复位')
   }
   if (['2', '13'].includes(result.code)) await explore(page, result, initial)
   await page.mouse.move(640, 360)
