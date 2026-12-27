@@ -12,6 +12,8 @@
   <a href="https://github.com/urlyy/asoul_scene/releases/tag/1.0.0">下载 1.0.0 版 Blender 工程（场景 1–30）</a>
 </p>
 
+> 这些场景是为 A-SOUL 和 闪耀舞台 的二创制作的，请勿用于其他企划的二创作品。具体授权见[许可证](#许可证)。
+
 <p align="center">
   <a href="https://asoul-scene.pages.dev/?scene=17">
     <img src="public/stills/17.jpg" width="100%" alt="点击进入场景 17">
