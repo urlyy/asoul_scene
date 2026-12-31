@@ -5,7 +5,17 @@ const instanceBlockSize = 512 * 3
 
 // Bound consecutive indices so the same buffers, triangle order and depth
 // ties can be used from every camera position.
-export const splitScene = code => ['2', '3', '7', '8', '12', '15', '19', '20'].includes(code)
+export const splitScene = code => [
+  '2', '3', '5', '6', '7', '8', '9', '10', '11', '12', '13', '15', '17', '19', '20', '31', '33',
+].includes(code)
+
+// Scene 33 has long streets in many medium-sized batches. Its rotating
+// meshes must keep Three's live sphere test, even for whole-object culling.
+export function splitThreshold(code, mesh) {
+  if (code === '33' && mesh.name.startsWith('33_Pony_')) return null
+  if (mesh.isInstancedMesh) return 45000
+  return code === '33' ? 60000 : 300000
+}
 export const staticBlockSize = 128 * 3
 export const instanceSize = (count, detailed) => detailed ? instanceBlockSize : 3 * Math.ceil(count / (3 * 32))
 
@@ -173,7 +183,7 @@ function createRanges(mesh, depth, pieces, cache) {
 
 // Three culls an entire InstancedMesh by one sphere. Test the individual
 // static copies before submitting dense geometry, preserving their order.
-export function createCuller(root, { split = false, occlusion = false, cache, partialInstances = false } = {}) {
+export function createCuller(root, { code, split = splitScene(code), occlusion = false, cache, partialInstances = false } = {}) {
   const batches = []
   const shared = new Set(), seen = new Set()
   const parts = new Map()
@@ -190,8 +200,10 @@ export function createCuller(root, { split = false, occlusion = false, cache, pa
     const g = mesh.geometry
     const count = mesh.isInstancedMesh ? mesh.count : 1
     if ((g.index ?? g.attributes.position).count * count < 30000) return
+    const threshold = splitThreshold(code, mesh)
+    if (threshold === null) return
     if (split && !mesh.isInstancedMesh && !mesh.children.length && !shared.has(g) &&
-        g.index?.count > 300000 && [2, 4].includes(g.index.array.BYTES_PER_ELEMENT) &&
+        g.index?.count > threshold && [2, 4].includes(g.index.array.BYTES_PER_ELEMENT) &&
         g.drawRange.start === 0 && g.drawRange.count === Infinity &&
         !g.groups.length && !Array.isArray(mesh.material) && !mesh.material.wireframe &&
         !mesh.material.transparent && mesh.material.depthWrite) {
@@ -208,7 +220,7 @@ export function createCuller(root, { split = false, occlusion = false, cache, pa
       !g.groups.length && g.drawRange.start === 0 && g.drawRange.count === Infinity &&
       !Array.isArray(mesh.material) && !mesh.material.transparent && !mesh.material.wireframe &&
       mesh.material.depthWrite && !mesh.material.displacementMap && !mesh.material.isShaderMaterial
-    if (split && mesh.isInstancedMesh && g.index?.count > 45000 && !parts.has(g)) {
+    if (split && mesh.isInstancedMesh && g.index?.count > threshold && !parts.has(g)) {
       parts.set(g, bounds(g, instanceSize(g.index.count, detailed), cache))
     }
     const matrix = new Matrix4()

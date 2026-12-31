@@ -15,6 +15,7 @@
     "preview:gpu": "node tools/preview-gpu.mjs",
     "inspect:scene": "node tools/inspect-scene.mjs",
     "benchmark": "node tools/benchmark.mjs",
+    "benchmark:roam": "node tools/roam.mjs",
     "test:delivery": "node tools/delivery.mjs",
     "check:source": "node tools/check-source.mjs",
     "check": "node tools/check.mjs",

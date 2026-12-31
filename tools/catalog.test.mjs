@@ -37,6 +37,19 @@ test('each scene has one default camera and lighting profiles refer to known sce
   for (const code of Object.keys(profiles)) assert(codes.includes(code), '未知场景的光照配置 ' + code)
 })
 
+test('each scene has valid viewpoints for the roaming benchmark', async () => {
+  const points = JSON.parse(await readFile('tools/roam.json', 'utf8'))
+  assert.deepEqual(Object.keys(points).sort(), codes.slice().sort())
+  for (const [code, views] of Object.entries(points)) {
+    assert(views.length > 0, '场景 ' + code + ' 缺少漫游检查点')
+    for (const view of views) {
+      assert.equal(view.length, 6)
+      assert(view.every(Number.isFinite))
+      assert.notDeepEqual(view.slice(0, 3), view.slice(3))
+    }
+  }
+})
+
 test('scene index follows the catalog and links to existing local files', async () => {
   const index = await readFile('tools/scenes.md', 'utf8')
   const rows = [...index.matchAll(/^\| (\d+) \| (.+)$/gm)]

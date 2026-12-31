@@ -26,10 +26,25 @@ test('a fast GPU never loses an animation frame', () => {
   for (let i = 0; i < 40; i++) {
     if (i) fences[i-1].ready = true
     assert.equal(queue.canDraw(true, i * 8), true)
+    assert.equal(queue.busy, false)
     queue.submitted(i * 8 + 1)
   }
   queue.dispose()
   assert.deepEqual(deleted, fences)
+})
+
+test('a skipped callback counts as pressure when both fences finish together', () => {
+  const { queue, fences } = setup()
+  queue.submitted(0)
+  queue.submitted(16)
+  assert.equal(queue.canDraw(true, 32), false)
+  for (const fence of fences) fence.ready = true
+  assert.equal(queue.canDraw(true, 64), true)
+  assert.equal(queue.busy, true)
+  queue.submitted(65)
+  fences[2].ready = true
+  assert.equal(queue.canDraw(true, 80), true)
+  assert.equal(queue.busy, false)
 })
 
 test('slow frames overlap without queuing a whole extra frame of motion', () => {

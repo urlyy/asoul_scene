@@ -70,7 +70,7 @@ test('source and published checks agree, only split scenes get bounds for identi
     ],
     bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: count * 2 }],
   }, data)
-  const scenes = ['17', '20'].map(code => ({ code, id: code, speed: 1 }))
+  const scenes = ['4', '17'].map(code => ({ code, id: code, speed: 1 }))
   await writeFile(join(dir, 'models/scenes.json'), JSON.stringify(scenes))
   for (const { code } of scenes) {
     await writeFile(join(dir, 'models', code + '.glb'), glb)

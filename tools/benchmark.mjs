@@ -20,6 +20,8 @@ async function measure({ code, path, latency, source }) {
   const viewer = await createViewer(document.querySelector('canvas'), scene, bytes)
   const firstSubmit = performance.now()
   const gl = viewer.canvas.getContext('webgl2')
+  const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight
+  const sizes = []
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
   const next = () => new Promise(requestAnimationFrame)
   const fps = []
@@ -30,6 +32,8 @@ async function measure({ code, path, latency, source }) {
   const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2')
   // Warm up shaders and caches, then replay the same time-based camera path.
   for (let run = 0; run < 3; run++) {
+    const frames = {}
+    sizes.push(frames)
     const start = await next()
     let elapsed, submitted = 0
     let lastDraw
@@ -75,6 +79,8 @@ async function measure({ code, path, latency, source }) {
         else gl.deleteQuery(query)
       }
       if (drawn) {
+        const size = viewer.canvas.width + 'x' + viewer.canvas.height
+        frames[size] = (frames[size] ?? 0) + 1
         if (latency && run) {
           const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
           if (!fence) throw new Error('Unable to track GPU completion')
@@ -125,11 +131,24 @@ async function measure({ code, path, latency, source }) {
       p95: +values[Math.ceil(values.length * .95) - 1].toFixed(1),
     }
   }
+  // Keep recovery outside the timed path. An animated scene must also
+  // restore its full canvas before signalling that a capture is ready.
+  if (sizes.some(run => Object.keys(run).some(size => size !== width + 'x' + height))) {
+    const deadline = performance.now() + 15000
+    while (!viewer.canvas.hasAttribute('data-resolved')) {
+      if (performance.now() >= deadline) throw new Error('场景 ' + code + ' 停下后未恢复清晰画面')
+      await next()
+      viewer.render()
+    }
+    if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height || gl.isContextLost() || gl.getError()) {
+      throw new Error('场景 ' + code + ' 停下后未恢复完整尺寸')
+    }
+  }
   return {
     code, input: source ? 'glb' : 'parts', path, fps, p95FrameMs,
     loadMs: Math.round(loaded - startLoad), setupMs: Math.round(firstSubmit - loaded),
     ...(latency ? { fenceMs } : {}),
-    width: gl.drawingBufferWidth, height: gl.drawingBufferHeight,
+    width, height, sizes,
     medianSubmitMs: summarize(times).median, medianGpuMs: summarize(gpu).median,
     gpu: debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
   }

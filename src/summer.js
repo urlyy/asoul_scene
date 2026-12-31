@@ -1,3 +1,5 @@
+import { visibleAnimation } from './visibleAnimation.js'
+
 // The model already stores the broad fills. Add a small, view-dependent
 // sheen across the yarns using the normals of the folds, including close up.
 function satin(model) {
@@ -69,13 +71,7 @@ export function setupSummer(model) {
         diffuseColor.rgb += pane * vec3(.076,.056,.045);
       `)
   }
-  const start = performance.now()
-  let last = -Infinity
-  return (camera, dirty) => {
-    const now = performance.now()
-    if (!dirty && (!display.visible || now - last < 32)) return false
-    last = now
-    phase.value = ((now - start) / 10067) % 1
-    return true
-  }
+  return visibleAnimation(display, 32, elapsed => {
+    phase.value = (elapsed / 10067) % 1
+  })
 }

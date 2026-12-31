@@ -83,5 +83,11 @@ export function createAccumulation(renderer, world, camera, composer) {
     canvas.toggleAttribute('data-resolved', true)
     return true
   }
-  return { begin, refine }
+  // These full-resolution buffers are only used for stills. Free their
+  // attachments while navigating under pressure, retaining the JS handles.
+  function release() {
+    sample.setSize(1, 1)
+    average.setSize(1, 1)
+  }
+  return { begin, refine, release }
 }

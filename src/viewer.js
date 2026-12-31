@@ -4,8 +4,9 @@ import {
 } from 'three'
 import { createDecoder, modelLoader } from './model.js'
 import { applyLighting, createBloom, sceneSamples, stabilizeEdges } from './lighting.js'
-import { createCuller, readBounds, splitScene } from './culling.js'
+import { createCuller, readBounds } from './culling.js'
 import { createFrameQueue } from './frameQueue.js'
+import { motionResolution } from './motionResolution.js'
 import { createAccumulation } from './accumulation.js'
 import { applyIrradiance, loadIrradiance } from './irradiance.js'
 
@@ -131,7 +132,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
   model.scene.traverse(node => {
     if (node.material?.map && !node.material.userData.surface) node.material.map.anisotropy = maxAnisotropy
   })
-  if (extras?.setupPond) await extras.setupPond(model, world, renderer)
+  if (extras?.setupPond) await extras.setupPond(model, world, renderer, cache)
   const stageFloor = extras?.setupGunshot?.(model, renderer)
   const lake = extras?.setupMirror?.(model, renderer)
   const undersea = extras?.setupUndersea?.(model, world, renderer)
@@ -150,10 +151,10 @@ export async function createViewer(element, scene, buffer, { calibration = false
   signal?.throwIfAborted()
   stabilizeEdges(model)
   extras?.setupGlobes?.(model.scene, world, renderer, scene.far)
-  // Keep the reflection camera and animated shoreline out of static range tests.
+  // A main-camera list cannot be reused for reflections. Scene 11 sets
+  // up per-pass culling in setupPond instead.
   const cull = planarReflection ? null : createCuller(model.scene, {
-    cache,
-    split: splitScene(scene.code),
+    cache, code: scene.code,
     // The stadium's dense foliage gained no sustained FPS from extra runs.
     partialInstances: scene.code === '3',
     occlusion: renderer.capabilities.reversedDepthBuffer && ['2', '15'].includes(scene.code),
@@ -172,7 +173,7 @@ export async function createViewer(element, scene, buffer, { calibration = false
   const [dx, dy] = initial.shift ?? [0, 0]
   let lens = startLens
   let dirty = true
-  let width, height
+  let width, height, resolution, renderScale
 
   function invalidate() {
     dirty = true
@@ -189,6 +190,19 @@ export async function createViewer(element, scene, buffer, { calibration = false
     invalidate()
   }
 
+  // Keep the projection and controls tied to the full viewport. Resize
+  // every dependent target together, before drawing the new frame.
+  function setRenderScale(scale) {
+    renderScale = scale
+    const w = Math.max(1, Math.round(width * scale))
+    const h = Math.max(1, Math.round(height * scale))
+    renderer.setSize(w, h, false)
+    stageFloor?.resize(w, h)
+    lake?.resize(w, h)
+    if (composer) composer.setSize(w, h)
+    if (scale < 1) accumulation?.release()
+    invalidate()
+  }
   function resize() {
     // Subpixel lettering, foliage, slim rails and lights can flicker during
     // movement, before the stationary accumulation pass can help.
@@ -201,10 +215,8 @@ export async function createViewer(element, scene, buffer, { calibration = false
     const scale = Math.min(ratio, 2, 3840 / extent)
     width = Math.max(1, Math.round(innerWidth * scale))
     height = Math.max(1, Math.round(innerHeight * scale))
-    renderer.setSize(width, height, false)
-    stageFloor?.resize(width, height)
-    lake?.resize(width, height)
-    if (composer) composer.setSize(width, height)
+    resolution = motionResolution(Math.max(width, height))
+    setRenderScale(1)
     projection()
   }
   function setPose(pose) {
@@ -244,9 +256,14 @@ export async function createViewer(element, scene, buffer, { calibration = false
   function render() {
     route?.tick()
     // Leave dirty set while the GPU is busy so the latest input wins.
-    if (gl.isContextLost() || !queue.canDraw(dirty, performance.now())) return
+    const now = performance.now()
+    if (gl.isContextLost() || !queue.canDraw(dirty, now)) return
+    // The first cut in 33 reveals a much larger view. Avoid allocating
+    // its supersampled frame alongside the newly visible textures.
+    const scale = resolution(dirty, queue.busy, now, route?.playing ? 2560 : undefined)
+    if (scale !== renderScale) setRenderScale(scale)
     if (animate ? !animate(camera, dirty) : !dirty) {
-      if (dirty || !accumulation?.refine()) return
+      if (dirty || renderScale < 1 || !accumulation?.refine()) return
     } else {
       // When only the two prints change, leave the last resolved frame in
       // place until the next one is ready. A raw redraw would make the
@@ -255,13 +272,15 @@ export async function createViewer(element, scene, buffer, { calibration = false
         accumulation.begin(false)
         return
       }
-      if (dirty) cull?.(camera, width, height)
+      if (dirty) cull?.(camera, canvas.width, canvas.height)
       if (lensPass) lensPass.render(camera)
       else if (composer) composer.render()
       else renderer.render(world, camera)
       // Animated shoreline samples must stay separate from static samples.
-      if (lensPass) canvas.toggleAttribute('data-resolved', true)
-      else accumulation.begin(!dirty)
+      if (renderScale === 1) {
+        if (lensPass) canvas.toggleAttribute('data-resolved', true)
+        else accumulation.begin(!dirty)
+      }
       dirty = false
     }
     queue.submitted(performance.now())

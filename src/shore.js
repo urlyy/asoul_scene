@@ -59,10 +59,13 @@ export function setupShore(model) {
   const time = { value: 0 }
   const sections = new Map()
   const point = new Vector3()
-  model.scene.traverse(({ geometry, material }) => {
+  model.scene.traverse(mesh => {
+    const { geometry, material } = mesh
     if (!geometry || material.map || material.userData.surface) return
     const { position, uv, color } = geometry.attributes
     if (!uv || !color) return
+    // The vertex shader lifts the shoreline beyond its static block bounds.
+    mesh.frustumCulled = false
     material.customProgramCacheKey = () => 'shore'
     material.onBeforeCompile = shader => {
       shader.uniforms.shoreTime = time

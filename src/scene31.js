@@ -1,4 +1,5 @@
-import { Vector3 } from 'three'
+import { Box3, Vector3 } from 'three'
+import { visibleAnimation } from './visibleAnimation.js'
 
 // The worn clay has a broad reflection of the sun near the horizon. Keep
 // this in linear light, with the same lobe and painted mask as the .blend.
@@ -55,13 +56,18 @@ export function setupMill(model) {
   const center = new Vector3(1.21, 19.705, -60.6)
   wheel.geometry.translate(-center.x, -center.y, -center.z)
   wheel.position.copy(center)
-  const start = performance.now()
-  let last = -Infinity
-  return (camera, dirty) => {
-    const now = performance.now()
-    if (!dirty && now - last < 30) return false
-    wheel.rotation.z = (now - start) * (11 * Math.PI / 180000)
-    last = now
-    return true
+  wheel.frustumCulled = false // The swept bounds below handle rotation.
+  // A tip can rotate back into a stationary view even if every blade
+  // points outside it now. Keep the full swept radius about the local Z axis.
+  const vertices = wheel.geometry.attributes.position
+  const orbit = new Box3().setFromBufferAttribute(vertices)
+  let radius = 0
+  for (let i = 0; i < vertices.count; i++) {
+    radius = Math.max(radius, Math.hypot(vertices.getX(i), vertices.getY(i)))
   }
+  orbit.min.x = orbit.min.y = -radius
+  orbit.max.x = orbit.max.y = radius
+  return visibleAnimation(wheel, 30, elapsed => {
+    wheel.rotation.z = elapsed * (11 * Math.PI / 180000)
+  }, orbit)
 }

@@ -2,11 +2,13 @@
 // whole GPU frame early when the GPU is slower than requestAnimationFrame.
 export function createFrameQueue(gl) {
   const pending = []
+  let busy = false
   let lastPoll = 0, lastSubmit = 0, lastReady = 0
   let interval = 1000 / 60, frameTime = 0
 
   function reset() {
     pending.length = 0
+    busy = false
     lastPoll = lastSubmit = lastReady = frameTime = 0
     interval = 1000 / 60
   }
@@ -23,6 +25,9 @@ export function createFrameQueue(gl) {
       gl.deleteSync(pending.shift())
     }
     const finished = count - pending.length
+    // Remember missed opportunities even if both fences finish together
+    // before the next successful submission.
+    busy = moving && (busy || pending.length > 0)
     if (finished) {
       if (lastReady && now - lastReady < 250) {
         // Completion spacing estimates throughput even with two frames
@@ -43,6 +48,7 @@ export function createFrameQueue(gl) {
   }
 
   function submitted(now) {
+    busy = false
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
     if (fence) {
       pending.push(fence)
@@ -55,5 +61,5 @@ export function createFrameQueue(gl) {
     reset()
   }
 
-  return { canDraw, submitted, reset, dispose }
+  return { canDraw, submitted, reset, dispose, get busy() { return busy } }
 }

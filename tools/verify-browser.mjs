@@ -227,6 +227,8 @@ async function controls(page, result) {
   await page.keyboard.press('h')
   assert(await ui.isHidden() && await back.isHidden(), 'H 未隐藏全部界面')
   const initial = await snapshot(page, result.code + '-initial.jpg')
+  const size = () => canvas.evaluate(c => [c.width, c.height])
+  const fullSize = await size()
   const pose = () => page.evaluate(() => {
     const camera = window.albumCamera
     return {
@@ -265,6 +267,8 @@ async function controls(page, result) {
     const paused = await pose()
     await page.waitForTimeout(240)
     await frames(page)
+    await page.waitForSelector('canvas[data-resolved]', { timeout: 30000 })
+    assert.deepEqual(await size(), fullSize, '暂停运镜后未恢复完整尺寸')
     assert.deepEqual(await pose(), paused, 'P 未暂停运镜')
     await page.keyboard.press('r')
     await frames(page)
@@ -283,12 +287,14 @@ async function controls(page, result) {
   await frames(page)
   await page.keyboard.up('w')
   const moved = await snapshot(page, result.code + '-moved.jpg')
+  assert.deepEqual(await size(), fullSize, '停止移动后未恢复完整尺寸')
   assert.notDeepEqual((await pose()).position, rotated.position, '前进未改变位置')
   await page.mouse.wheel(0, -180)
   await frames(page)
   assert.notDeepEqual((await pose()).projection, start.projection, '滚轮未改变焦距')
   await page.keyboard.press('r')
   const reset = await snapshot(page, result.code + '-reset.jpg')
+  assert.deepEqual(await size(), fullSize, '复位后未恢复完整尺寸')
   assert.deepEqual(await pose(), start, '复位后位置、朝向或投影矩阵不一致')
   result.cameraReset = true
   result.drag = difference(initial, dragged)
@@ -365,7 +371,7 @@ try {
         notes: document.querySelectorAll('.intro p').length,
       }
     })
-    assert.deepEqual(layout, { left: 24, right: 24, lines: 1, notes: 3 }, '宽屏顶栏或标题布局异常')
+    assert.deepEqual(layout, { left: 24, right: 24, lines: 1, notes: 4 }, '宽屏顶栏或标题布局异常')
     await page.waitForFunction(() => [...document.querySelectorAll('#photos img')].every(img =>
       img.getBoundingClientRect().top >= innerHeight || img.naturalWidth > 0))
     await page.screenshot({ path: join(out, 'album.jpg'), quality: 94 })

@@ -106,6 +106,25 @@ test('shared geometry retains the original draw range and instance transforms', 
   assert.equal(geometry.drawRange.count, Infinity)
 })
 
+test('33 splits medium batches but leaves rotating geometry to the live camera', () => {
+  const root = new Group(), camera = new PerspectiveCamera(60, 1, .1, 100)
+  const street = new Mesh(strips(), new MeshBasicMaterial())
+  street.geometry.setIndex(Array.from(street.geometry.index.array.subarray(0, 512 * staticBlockSize)))
+  const rotating = new Mesh(street.geometry.clone(), street.material)
+  rotating.name = '33_Pony_3_Paint'
+  root.add(street, rotating)
+  const cull = createCuller(root, { code: '33' })
+  cull(camera, 3200, 1800)
+  assert.deepEqual(street.geometry.drawRange, { start: 0, count: 256 * staticBlockSize })
+  assert.deepEqual(rotating.geometry.drawRange, { start: 0, count: Infinity })
+  rotating.rotation.y = camera.rotation.y = Math.PI / 2
+  cull(camera, 3200, 1800)
+  assert.equal(street.visible, false)
+  assert.equal(rotating.visible, true)
+  assert.equal(rotating.frustumCulled, true)
+  assert.deepEqual(rotating.geometry.drawRange, { start: 0, count: Infinity })
+})
+
 test('a partial instance uses the surviving transform and reverts to full batches', () => {
   for (const multi of [true, false]) {
     const root = new Group(), g = strips()

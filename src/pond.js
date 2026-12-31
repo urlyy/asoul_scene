@@ -3,6 +3,7 @@ import {
   SphereGeometry, SRGBColorSpace, TextureLoader, UnsignedByteType,
 } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
+import { createCuller } from './culling.js'
 
 // Sky_Passage in 11.blend is a world texture. Its longitude zero points down
 // Three's -Z axis, with the vertical range covering -4° to +44° elevation.
@@ -128,7 +129,7 @@ const waterShader = {
     }`,
 }
 
-export async function setupPond(model, world, renderer) {
+export async function setupPond(model, world, renderer, cache) {
   world.add(await loadSky(model))
   removeWater(model.scene)
   // Tiny petal triangles can extrapolate their vertex colors outside the
@@ -148,6 +149,22 @@ export async function setupPond(model, world, renderer) {
   }
   water.material.side = DoubleSide
   water.rotation.x = -Math.PI / 2
+  // The nested reflection has its own oblique projection. Cull each pass
+  // before Three builds its draw list and uploads the compacted instances.
+  // Draw the reflector last so switching to its instance list never changes
+  // a pending main-camera draw. Fall back if a later export adds glass.
+  let opaque = true
+  model.scene.traverseVisible(node => {
+    if (node.renderOrder || node.material?.transparent || node.material?.transmission) opaque = false
+  })
+  if (opaque) {
+    water.renderOrder = 1
+    const cull = createCuller(model.scene, { split: true, cache })
+    world.onBeforeRender = (renderer, scene, camera, target) => {
+      const { width, height } = target ?? renderer.domElement
+      cull(camera, width, height)
+    }
+  }
   // The quad spans the horizon, so its bounding sphere is nearly always
   // visible. Avoid a second full scene pass when all four rays point up.
   const reflect = water.onBeforeRender
